@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -64,6 +65,7 @@ import org.francestudent.melo.ui.Palette
 import org.francestudent.melo.ui.SearchScreen
 import org.francestudent.melo.ui.SearchViewModel
 import org.francestudent.melo.ui.Type
+import org.francestudent.melo.ui.UpdateDialog
 import org.francestudent.melo.ui.glass
 import org.francestudent.melo.ui.rememberNavigator
 
@@ -73,6 +75,7 @@ class MainActivity : ComponentActivity() {
         // The theme is always dark: light icons in the system bars.
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
+        if (savedInstanceState == null) graph.updates.checkSometimes()
         setContent { MeloTheme { MeloApp() } }
     }
 }
@@ -89,6 +92,9 @@ private fun MeloApp(player: PlayerViewModel = viewModel()) {
     var isPlayerOpen by rememberSaveable { mutableStateOf(false) }
     val showsPlayer = isPlayerOpen && state.track != null
     val library: LibraryViewModel = viewModel()
+    val updates = LocalContext.current.graph.updates
+    val update by updates.state.collectAsStateWithLifecycle()
+    UpdateDialog(update, updates::install, updates::later)
 
     val navigator = rememberNavigator(Tab.Home)
     MainScreen(state, player, library, viewModel(), navigator = navigator, onOpenPlayer = { isPlayerOpen = true })

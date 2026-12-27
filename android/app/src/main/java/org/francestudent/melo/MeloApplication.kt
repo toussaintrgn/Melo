@@ -8,12 +8,15 @@ import org.francestudent.melo.data.Catalog
 import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.LibraryDatabase
 import org.francestudent.melo.data.StreamResolver
+import org.francestudent.melo.data.Updates
 import org.francestudent.melo.offline.Downloads
 import org.francestudent.melo.offline.LyricsLoader
 import org.francestudent.melo.offline.OfflineFiles
 import org.francestudent.melo.playback.QueueEditor
 import org.francestudent.melo.playback.QueueStore
 import org.francestudent.melo.playback.SleepTimer
+import org.francestudent.melo.playback.SoundLevels
+import org.francestudent.melo.playback.SoundSettings
 import java.io.File
 
 class MeloApplication : Application() {
@@ -31,6 +34,10 @@ class AppGraph(context: Context) {
     val offlineFiles = OfflineFiles(File(context.noBackupFilesDir, "offline"), streams)
     val lyrics = LyricsLoader(offlineFiles)
     val downloads = Downloads(context, library, offlineFiles)
+
+    val sound = SoundSettings(context)
+    val soundLevels = SoundLevels()
+    val updates = Updates(context)
 
     val queueStore = QueueStore(File(context.noBackupFilesDir, "queue.json"))
 

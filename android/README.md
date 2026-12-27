@@ -46,9 +46,9 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Son et visualiseur
 
-- [ ] Égaliseur 5 bandes et ses préréglages
-- [ ] Booster : renfort du kick et de la puissance
-- [ ] Visualiseur dessiné selon le thème et mode rave à l'horizontale
+- [x] Égaliseur 5 bandes et ses préréglages
+- [x] Booster : renfort du kick et de la puissance
+- [x] Visualiseur dessiné selon le thème et mode rave à l'horizontale
 
 ### Bibliothèque et playlists
 
@@ -159,6 +159,8 @@ Les tests du parseur utilisent les réponses de `MeloTests/Fixtures`, partagées
 2. Pousser le tag du même numéro : `git tag android-v0.2.0 && git push origin android-v0.2.0`.
 
 `.github/workflows/android-release.yml` lance les tests, signe l'APK et le publie dans les releases GitHub. La release est une préversion, pour que celle de l'iPhone reste la dernière version du dépôt.
+
+L'app cherche les nouvelles versions sur GitHub à son ouverture, deux fois par jour au plus, et depuis la bibliothèque. Elle ne regarde que les tags `android-v*`, vérifie l'empreinte et la signature de `Melo.apk`, puis demande à Android de l'installer. Les versions de développement ne cherchent pas toutes seules : leur signature est différente, une version publiée ne peut pas les remplacer.
 
 La clé de signature n'est pas dans Git. Elle se trouve dans `~/.melo-android/` et dans les secrets GitHub `MELO_KEYSTORE_BASE64` et `MELO_KEYSTORE_PASSWORD`. **Si elle est perdue, les apps installées ne pourront plus être mises à jour.**
 

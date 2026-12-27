@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -50,9 +52,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +75,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.francestudent.melo.R
+import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
 import org.francestudent.melo.playback.PlayerState
@@ -121,6 +128,13 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
     val track = state.track ?: return
     var showsQueue by rememberSaveable { mutableStateOf(false) }
     var showsLyrics by rememberSaveable { mutableStateOf(false) }
+    var isRaving by rememberSaveable { mutableStateOf(false) }
+    val sound = LocalContext.current.graph.sound
+    val setup by sound.setup.collectAsStateWithLifecycle()
+    val showsVisualizer = setup.showsVisualizer && !reducesMotion()
+    // The rave mode has its own movements.
+    val frame by rememberSoundFrame(showsVisualizer && state.isPlaying && !isRaving)
+    val boost by animateFloatAsState(if (setup.booster.isActive) 1f else 0f, tween(400), label = "boost")
     val close by rememberUpdatedState(onClose)
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -139,12 +153,25 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
             },
     ) {
         MarbleBackdrop()
+        Spacer(
+            Modifier.fillMaxSize().drawBehind {
+                val glow = Palette.fill.copy(alpha = 0.42f * boost)
+                val bottom = Offset(size.width / 2, size.height)
+                drawRect(Brush.radialGradient(listOf(glow, Color.Transparent), bottom, 520.dp.toPx()))
+            },
+        )
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-            val coverSize = minOf(maxWidth - 32.dp, maxHeight * 0.46f)
+            val coverSize = minOf(maxWidth - 32.dp, maxHeight * (if (showsVisualizer) 0.38f else 0.46f))
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Header(track, player, library, onClose)
+                Header(track, player, library, onRave = { isRaving = true }, onClose)
                 Spacer(Modifier.heightIn(min = 12.dp).weight(1f))
-                Stage(track, state, player, coverSize)
+                Stage(track, state, player, coverSize, setup.booster.isActive) { frame.kick }
+                if (showsVisualizer) {
+                    SoundVisualizer(
+                        { frame },
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp).height(40.dp),
+                    )
+                }
                 Spacer(Modifier.heightIn(min = 16.dp).weight(1f))
                 Column(
                     Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
@@ -153,7 +180,7 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
                     TitleRow(track, state, library)
                     SeekBar(player, track.id)
                     TransportControls(state, player)
-                    SecondaryControls(state, player, onLyrics = { showsLyrics = true }, onQueue = { showsQueue = true })
+                    SecondaryControls(state, player, setup.booster.isEnabled, onLyrics = { showsLyrics = true }, onQueue = { showsQueue = true })
                 }
             }
         }
@@ -161,11 +188,19 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
     AnimatedVisibility(showsLyrics, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
         LyricsScreen(track, player, onClose = { showsLyrics = false })
     }
+    if (isRaving) RaveScreen(track, state, player, onClose = { isRaving = false })
     if (showsQueue) QueueSheet(track, state, player, library, onClose = { showsQueue = false })
 }
 
 @Composable
-private fun Header(track: Track, player: PlayerViewModel, library: LibraryViewModel, onClose: () -> Unit) {
+private fun Header(
+    track: Track,
+    player: PlayerViewModel,
+    library: LibraryViewModel,
+    onRave: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var showsSound by rememberSaveable { mutableStateOf(false) }
     var setsTimer by rememberSaveable { mutableStateOf(false) }
     var setsSpeed by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,16 +212,26 @@ private fun Header(track: Track, player: PlayerViewModel, library: LibraryViewMo
         val extras = listOf(
             MenuAction(R.string.sleep_timer) { setsTimer = true },
             MenuAction(R.string.playback_speed) { setsSpeed = true },
+            MenuAction(R.string.equalizer_and_booster) { showsSound = true },
+            MenuAction(R.string.rave_mode, onRave),
         )
         TrackMenu(track, player, library, extras, tint = Palette.text)
     }
+    if (showsSound) SoundSheet(onClose = { showsSound = false })
     if (setsTimer) SleepTimerDialog(player, onClose = { setsTimer = false })
     if (setsSpeed) SpeedDialog(player, onClose = { setsSpeed = false })
 }
 
 /** The cover follows the finger, then leaves on the side it was pushed to. */
 @Composable
-private fun Stage(track: Track, state: PlayerState, player: PlayerViewModel, size: Dp) {
+private fun Stage(
+    track: Track,
+    state: PlayerState,
+    player: PlayerViewModel,
+    size: Dp,
+    isBoosted: Boolean,
+    kick: () -> Float,
+) {
     val scope = rememberCoroutineScope()
     val swipe = remember { Animatable(0f) }
     val hasNext by rememberUpdatedState(state.hasNext)
@@ -228,7 +273,15 @@ private fun Stage(track: Track, state: PlayerState, player: PlayerViewModel, siz
         contentAlignment = Alignment.Center,
         contentKey = { it.id },
         label = "track",
-    ) { MonumentStage(it, size * 0.96f, isPlaying) }
+    ) { shown ->
+        // The whole cover beats a little, the title much more.
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = 1 + 0.05f * kick()
+                scaleY = scaleX
+            },
+        ) { MonumentStage(shown, size * 0.96f, isPlaying, isBoosted, kick) }
+    }
 }
 
 @Composable
@@ -321,11 +374,18 @@ private fun TransportControls(state: PlayerState, player: PlayerViewModel) {
 private fun SecondaryControls(
     state: PlayerState,
     player: PlayerViewModel,
+    isBoosted: Boolean,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
 ) {
+    val sound = LocalContext.current.graph.sound
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Toggle(R.drawable.ic_shuffle, R.string.shuffle, state.isShuffled, player::toggleShuffle)
+        Toggle(
+            if (isBoosted) R.drawable.ic_bolt else R.drawable.ic_bolt_outline,
+            if (isBoosted) R.string.booster_on else R.string.booster_off,
+            isBoosted,
+        ) { sound.update { it.copy(booster = it.booster.toggled()) } }
         Toggle(R.drawable.ic_lyrics, R.string.lyrics, isOn = false, onClick = onLyrics)
         Toggle(R.drawable.ic_queue, R.string.queue, isOn = false, onClick = onQueue)
         Toggle(

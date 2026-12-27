@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
 import org.francestudent.melo.data.DownloadStatus
+import org.francestudent.melo.data.UpdateState
+import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
@@ -144,6 +146,20 @@ private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
             val detail = stringResource(R.string.playlist_detail, trackCount(playlist.trackCount))
             CollectionRow(playlist.name, detail, { onOpen(playlistPage(playlist.id)) }) {
                 Mosaic(playlist.artworkUrls, 52.dp)
+            }
+        }
+        item(key = "version") {
+            val updates = LocalContext.current.graph.updates
+            val update by updates.state.collectAsStateWithLifecycle()
+            val detail = when (update) {
+                UpdateState.Checking -> stringResource(R.string.update_checking)
+                UpdateState.UpToDate -> stringResource(R.string.update_none, updates.version)
+                UpdateState.CheckFailed -> stringResource(R.string.update_check_failed)
+                else -> stringResource(R.string.version, updates.version)
+            }
+            SectionHeader(stringResource(R.string.application), Modifier.padding(top = 24.dp, bottom = 8.dp))
+            CollectionRow(stringResource(R.string.update_check), detail, { updates.check() }) {
+                SymbolArtwork(R.drawable.ic_update, 52.dp, Palette.second)
             }
         }
     }

@@ -54,7 +54,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val mediaSources = HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(NoUselessRetry())
-        val player = ExoPlayer.Builder(this)
+        val player = ExoPlayer.Builder(this, SoundRenderersFactory(this, graph.sound, graph.soundLevels))
             .setMediaSourceFactory(mediaSources)
             .setAudioAttributes(
                 AudioAttributes.Builder()

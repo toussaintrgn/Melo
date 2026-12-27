@@ -52,12 +52,14 @@ import androidx.compose.ui.unit.sp
 import org.francestudent.melo.model.Track
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sin
 
 // Hardtekk: black and white marble, giant narrow letters, small red type, film grain and halftone light.
 // Same drawings and proportions as ThemeHardtekk.swift.
 
 private val Ink = Color(0xFF070707)
 private val CreditsRed = Color(0xFFFF3B3B)
+private val BoostedRed = Color(0xFFFF1020)
 
 /** One word stretched to fill the whole area, like the title of a gym phonk cover. */
 @Composable
@@ -111,7 +113,7 @@ fun FilmGrain(modifier: Modifier = Modifier, count: Int = 900) {
 
 /** Burst of light made of printed dots. */
 @Composable
-fun HalftoneBurst(modifier: Modifier = Modifier) {
+fun HalftoneBurst(modifier: Modifier = Modifier, color: Color = Color.White) {
     Canvas(modifier) {
         val step = size.minDimension / 17
         for (row in -8..8) {
@@ -119,7 +121,7 @@ fun HalftoneBurst(modifier: Modifier = Modifier) {
                 val distance = hypot(row.toFloat(), column.toFloat()) / 8.5f
                 val diameter = step * 1.35f * (1 - distance).coerceAtLeast(0f)
                 if (diameter > 0.3f) {
-                    drawCircle(Color.White, diameter / 2, center + Offset(column * step, row * step))
+                    drawCircle(color, diameter / 2, center + Offset(column * step, row * step))
                 }
             }
         }
@@ -169,15 +171,26 @@ fun blackAndWhite(contrast: Float): ColorFilter {
 private val StageFilter = blackAndWhite(1.25f)
 private val CoverFilter = blackAndWhite(1.2f)
 
-/** Player: black and white cover in front of the giant title, with red credits in the corners. */
+/**
+* Player: black and white cover in front of the giant title, with red credits in the corners.
+* The title hits with the kicks when the visualizer is on; the red spreads with the booster.
+*/
 @Composable
-fun MonumentStage(track: Track, size: Dp, isPlaying: Boolean) {
+fun MonumentStage(track: Track, size: Dp, isPlaying: Boolean, isBoosted: Boolean = false, kick: () -> Float = { 0f }) {
     val scale by animateFloatAsState(if (isPlaying) 1f else 0.94f, label = "cover")
     val light by animateFloatAsState(if (isPlaying) 1f else 0.35f, label = "light")
     Box(Modifier.size(size).clipToBounds().background(Ink)) {
         GiantWord(
             headline(track.title, track.artistName),
-            Modifier.align(Alignment.TopCenter).padding(top = size * 0.08f).size(size * 0.92f, size * 0.8f),
+            Modifier.align(Alignment.TopCenter).padding(top = size * 0.08f).size(size * 0.92f, size * 0.8f).graphicsLayer {
+                val strength = kick()
+                val time = System.nanoTime() / 1e9
+                scaleX = 1 + 0.14f * strength
+                scaleY = scaleX
+                translationX = 3.dp.toPx() * strength * sin(time * 71).toFloat()
+                translationY = 3.dp.toPx() * strength * sin(time * 53).toFloat()
+            },
+            if (isBoosted) Color(0xFFC4141F) else Color(0xFF8C8C8C),
         )
         Artwork(
             track.artworkUrl,
@@ -206,19 +219,20 @@ fun MonumentStage(track: Track, size: Dp, isPlaying: Boolean) {
                 .clearAndSetSemantics {},
             Arrangement.spacedBy(20.dp),
         ) {
-            Credit(track.artistName, Modifier.weight(1f), TextAlign.Start)
-            Credit(track.title, Modifier.weight(1f), TextAlign.End)
+            val red = if (isBoosted) BoostedRed else CreditsRed
+            Credit(track.artistName, red, Modifier.weight(1f), TextAlign.Start)
+            Credit(track.title, red, Modifier.weight(1f), TextAlign.End)
         }
         Spacer(Modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.16f)))
     }
 }
 
 @Composable
-private fun Credit(text: String, modifier: Modifier, align: TextAlign) {
+private fun Credit(text: String, color: Color, modifier: Modifier, align: TextAlign) {
     Text(
         text.uppercase(),
         modifier,
-        color = CreditsRed,
+        color = color,
         style = Type.body(11.sp, FontWeight.Bold),
         textAlign = align,
         maxLines = 1,

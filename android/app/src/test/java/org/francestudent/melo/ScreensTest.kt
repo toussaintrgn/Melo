@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -21,10 +23,12 @@ import kotlinx.coroutines.runBlocking
 import org.francestudent.melo.data.InnerTubeParser
 import org.francestudent.melo.data.Lyrics
 import org.francestudent.melo.model.Track
+import org.francestudent.melo.playback.BoosterSetup
 import org.francestudent.melo.playback.PlaybackService
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 import org.francestudent.melo.playback.QueueEntry
+import org.francestudent.melo.playback.SoundSetup
 import org.francestudent.melo.ui.ArtistContent
 import org.francestudent.melo.ui.CollectionContent
 import org.francestudent.melo.ui.FAVORITES
@@ -38,7 +42,10 @@ import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
 import org.francestudent.melo.ui.PageRow
 import org.francestudent.melo.ui.Queue
+import org.francestudent.melo.ui.RaveStage
 import org.francestudent.melo.ui.SearchViewModel
+import org.francestudent.melo.ui.SoundControls
+import org.francestudent.melo.ui.SoundFrame
 import org.francestudent.melo.ui.playlistPage
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -120,6 +127,12 @@ class ScreensTest {
             }
         }
         val sung = Lyrics(Lyrics.parseLrc("[00:01.00]Première ligne\n[00:05.00]La ligne chantée\n[00:09.00]La suite"))
+        val loud = SoundFrame(List(16) { (it % 5 + 1) / 5f }, kick = 0.5f, burst = 0.6f)
+        draw("rave") { RaveStage("HARDTEKK", DpSize(400.dp, 240.dp)) { loud } }
+        draw("sound") { SoundControls(SoundSetup(isEnabled = true, booster = BoosterSetup(true))) {} }
+        application.graph.sound.update { SoundSetup(booster = BoosterSetup(true), showsVisualizer = true) }
+        draw("player-boosted") { FullPlayer(playing.copy(isPlaying = false), player, library) {} }
+        application.graph.sound.update { SoundSetup() }
         draw("lyrics") { LyricsPage(tracks[0], LyricsState.Loaded(sung), { 6000 }, {}, {}, {}) }
         draw("favorites") { page(FAVORITES) }
         draw("history") { page("history") }
