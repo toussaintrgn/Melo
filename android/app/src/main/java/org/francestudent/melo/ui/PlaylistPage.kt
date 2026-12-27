@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -104,6 +105,7 @@ fun PlaylistPage(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val items by remember(id) { library.playlistItems(id) }.collectAsStateWithLifecycle(emptyList())
     val playlists by library.playlists.collectAsStateWithLifecycle()
@@ -148,14 +150,14 @@ fun PlaylistPage(
         when (val state = syncState) {
             is SyncState.Finished -> if (state.playlistId == id) {
                 notice = if (state.added > 0) {
-                    context.getString(R.string.import_sync_done, state.added)
+                    resources.getString(R.string.import_sync_done, state.added)
                 } else {
-                    context.getString(R.string.import_sync_none)
+                    resources.getString(R.string.import_sync_none)
                 }
                 library.clearSyncState()
             }
             is SyncState.Failed -> if (state.playlistId == id) {
-                notice = context.getString(state.error)
+                notice = resources.getString(state.error)
                 library.clearSyncState()
             }
             else -> Unit
@@ -176,7 +178,7 @@ fun PlaylistPage(
                 }
             }
             if (file == null) {
-                notice = context.getString(R.string.export_failed)
+                notice = resources.getString(R.string.export_failed)
             } else {
                 context.shareFile(file, if (format == PlaylistTools.ExportFormat.Csv) "text/csv" else "text/plain")
             }
@@ -201,7 +203,7 @@ fun PlaylistPage(
                 TextButton(onClick = {
                     removesDuplicates = null
                     library.removeDuplicates(id) { removed ->
-                        notice = context.getString(R.string.duplicates_removed_message, removed)
+                        notice = resources.getString(R.string.duplicates_removed_message, removed)
                     }
                 }) { Text(stringResource(R.string.remove)) }
             },
@@ -287,7 +289,7 @@ fun PlaylistPage(
                                     if (duplicateCount > 0) {
                                         add(MenuAction(R.string.remove_duplicates_count, listOf(duplicateCount)) { removesDuplicates = duplicateCount })
                                     } else {
-                                        add(MenuAction(R.string.no_duplicates) { notice = context.getString(R.string.no_duplicates) })
+                                        add(MenuAction(R.string.no_duplicates) { notice = resources.getString(R.string.no_duplicates) })
                                     }
                                     add(MenuAction(R.string.export) { showsExport = true })
                                     if (!playlist?.sourceLink.isNullOrBlank()) {

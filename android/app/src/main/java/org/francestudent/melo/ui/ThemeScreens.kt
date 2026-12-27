@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -676,6 +677,7 @@ fun ThemesPage(onBack: () -> Unit) {
 @Composable
 private fun MainThemesPage(onBack: () -> Unit, onOpenCustom: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var message by remember { mutableStateOf<String?>(null) }
     var asksReset by remember { mutableStateOf(false) }
     Appearance.version
@@ -742,7 +744,7 @@ private fun MainThemesPage(onBack: () -> Unit, onOpenCustom: () -> Unit) {
                 ) {
                     MeloButton(R.string.theme_clear_cache, Modifier.fillMaxWidth(), R.drawable.ic_delete, primary = false) {
                         clearImageCache(context)
-                        message = context.getString(R.string.theme_cache_cleared)
+                        message = resources.getString(R.string.theme_cache_cleared)
                     }
                     MeloButton(R.string.theme_reset, Modifier.fillMaxWidth(), R.drawable.ic_update, primary = false) {
                         asksReset = true
@@ -959,6 +961,7 @@ private fun AppearanceOptions() {
 @Composable
 private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, onGallery: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     var asksBase by remember { mutableStateOf(false) }
@@ -984,7 +987,7 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                     }
                 }
                 if (text == null) {
-                    message = context.getString(R.string.theme_import_error)
+                    message = resources.getString(R.string.theme_import_error)
                     return@launch
                 }
                 try {
@@ -992,7 +995,7 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                     Appearance.save(theme)
                     message = theme.name
                 } catch (error: ThemeReadException) {
-                    message = context.getString(
+                    message = resources.getString(
                         if (error.error == ThemeReadError.NewerVersion) R.string.theme_import_newer else R.string.theme_import_error,
                     )
                 }
@@ -1009,7 +1012,7 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
             onClose = { asksBase = false },
             onPick = { index ->
                 val skin = skins[index]
-                onEdit(CustomTheme.copying(skin, context.getString(skin.titleRes())))
+                onEdit(CustomTheme.copying(skin, resources.getString(skin.titleRes())))
             },
         )
     }
@@ -1057,7 +1060,7 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                                 val file = withContext(Dispatchers.IO) { ThemeSharing.writeFile(directory, theme) }
                                 context.shareFile(file, "application/json")
                             } catch (_: IOException) {
-                                message = context.getString(R.string.theme_file_failed)
+                                message = resources.getString(R.string.theme_file_failed)
                             }
                         }
                     }
@@ -1085,7 +1088,7 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                     Appearance.save(theme)
                     message = theme.name
                 } catch (error: ThemeReadException) {
-                    message = context.getString(
+                    message = resources.getString(
                         if (error.error == ThemeReadError.NewerVersion) R.string.theme_import_newer else R.string.theme_import_error,
                     )
                 }

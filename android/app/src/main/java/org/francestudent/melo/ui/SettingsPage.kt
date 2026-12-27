@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,6 +53,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerViewModel? = null) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val graph = context.graph
     val scope = rememberCoroutineScope()
     val prefs by graph.playback.state.collectAsStateWithLifecycle()
@@ -77,20 +79,20 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                     }
                 }
                 if (text == null) {
-                    notice = context.getString(R.string.restore_failed, "")
+                    notice = resources.getString(R.string.restore_failed, "")
                 } else {
                     try {
                         val summary = library.restoreBackup(text)
                         Appearance.reload(context)
                         graph.downloads.syncAllAutoDownloads()
-                        notice = context.getString(
+                        notice = resources.getString(
                             R.string.restore_done,
                             summary.playlists,
                             summary.favorites,
                             summary.plays,
                         )
                     } catch (error: Exception) {
-                        notice = context.getString(R.string.restore_failed, error.message ?: error.javaClass.simpleName)
+                        notice = resources.getString(R.string.restore_failed, error.message ?: error.javaClass.simpleName)
                     }
                 }
                 isWorking = false
@@ -112,7 +114,7 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                 }
                 context.shareFile(file, "application/json")
             } catch (error: Exception) {
-                notice = context.getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName)
+                notice = resources.getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName)
             }
             isWorking = false
         }
@@ -235,7 +237,7 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                     ) {
                         scope.launch {
                             withContext(Dispatchers.IO) { MatchCache.forContext(context).clear() }
-                            notice = context.getString(R.string.settings_matches_cleared)
+                            notice = resources.getString(R.string.settings_matches_cleared)
                         }
                     }
                     NoteText(stringResource(R.string.settings_forget_matches_note))

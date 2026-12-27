@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +61,7 @@ private const val ANSWER_SECONDS = 15
 @Composable
 fun BlindTestPage(library: LibraryViewModel, player: PlayerViewModel, playing: PlayerState, onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val playlists by library.playlists.collectAsStateWithLifecycle()
     val favorites by library.favorites.collectAsStateWithLifecycle()
@@ -105,7 +107,7 @@ fun BlindTestPage(library: LibraryViewModel, player: PlayerViewModel, playing: P
     fun start(tracks: List<Track>) {
         val generated = BlindTest.questions(tracks)
         if (generated.isEmpty()) {
-            notice = context.getString(R.string.blind_test_need)
+            notice = resources.getString(R.string.blind_test_need)
             return
         }
         pool = tracks

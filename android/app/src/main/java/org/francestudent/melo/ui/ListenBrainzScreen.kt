@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,6 +50,7 @@ import java.net.SocketTimeoutException
 @Composable
 fun ListenBrainzScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val store = remember { ListenBrainzStore.get(context) }
     val state by store.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -65,7 +67,7 @@ fun ListenBrainzScreen(onBack: () -> Unit) {
                 if (accepted) {
                     token = ""
                 } else {
-                    errorMessage = context.getString(R.string.listenbrainz_invalid_token)
+                    errorMessage = resources.getString(R.string.listenbrainz_invalid_token)
                 }
             } catch (error: IOException) {
                 errorMessage = listenBrainzError(context, error)

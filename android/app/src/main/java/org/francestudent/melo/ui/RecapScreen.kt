@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -343,6 +344,7 @@ private enum class YearPage { Intro, Time, Artist, Tracks, Habits, End }
 @Composable
 private fun YearReviewScreen(onClose: () -> Unit, player: PlayerViewModel?) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var history by remember { mutableStateOf<List<ListeningRecap.Play>?>(null) }
     val now = remember { System.currentTimeMillis() }
@@ -404,7 +406,7 @@ private fun YearReviewScreen(onClose: () -> Unit, player: PlayerViewModel?) {
             }
             Row(
                 Modifier.padding(vertical = 14.dp).semantics {
-                    contentDescription = context.getString(
+                    contentDescription = resources.getString(
                         R.string.recap_page_indicator,
                         pagerState.currentPage + 1,
                         pages.size,
