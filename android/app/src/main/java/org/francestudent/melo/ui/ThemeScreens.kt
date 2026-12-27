@@ -1,6 +1,10 @@
 package org.francestudent.melo.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -959,6 +964,8 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
     var asksBase by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<CustomTheme?>(null) }
     var deleting by remember { mutableStateOf<CustomTheme?>(null) }
+    var linkImport by remember { mutableStateOf(false) }
+    var codeFor by remember { mutableStateOf<CustomTheme?>(null) }
     Appearance.version
     val custom = Appearance.customThemes
     MessageDialog(message, onClose = { message = null })
@@ -1038,6 +1045,10 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                         menuFor = null
                         Appearance.save(theme.duplicated())
                     }
+                    DialogAction(R.string.theme_share_qr) {
+                        menuFor = null
+                        codeFor = theme
+                    }
                     DialogAction(R.string.theme_share_file) {
                         menuFor = null
                         scope.launch {
@@ -1064,6 +1075,24 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
             confirmButton = { TextButton(onClick = { menuFor = null }) { Text(stringResource(R.string.close)) } },
         )
     }
+    if (linkImport) {
+        ImportLinkDialog(
+            onClose = { linkImport = false },
+            onImport = { input ->
+                linkImport = false
+                try {
+                    val theme = ThemeSharing.themeFromText(input)
+                    Appearance.save(theme)
+                    message = theme.name
+                } catch (error: ThemeReadException) {
+                    message = context.getString(
+                        if (error.error == ThemeReadError.NewerVersion) R.string.theme_import_newer else R.string.theme_import_error,
+                    )
+                }
+            },
+        )
+    }
+    codeFor?.let { theme -> ThemeCodeDialog(theme, onClose = { codeFor = null }) }
 
     Column(Modifier.fillMaxSize()) {
         BackBar(onBack, stringResource(R.string.theme_mine))
@@ -1081,6 +1110,15 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
                     MeloButton(R.string.theme_import_file, Modifier.fillMaxWidth(), R.drawable.ic_download, primary = false) {
                         import.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
+                    MeloButton(R.string.theme_import_link, Modifier.fillMaxWidth(), R.drawable.ic_share, primary = false) {
+                        linkImport = true
+                    }
+                    Text(
+                        stringResource(R.string.theme_scan_hint),
+                        Modifier.padding(top = 2.dp),
+                        color = Palette.textSecondary,
+                        style = Type.caption,
+                    )
                 }
                 Box(Modifier.padding(top = 10.dp)) {
                     CollectionRow(stringResource(R.string.theme_gallery), stringResource(R.string.theme_section_signature), onGallery) {
@@ -1116,6 +1154,136 @@ private fun CustomThemesPage(onBack: () -> Unit, onEdit: (CustomTheme) -> Unit, 
             }
         }
     }
+}
+
+/** Alert shown when a `melo://theme` link opens the app: add the theme, with or without using it. */
+@Composable
+fun ReceivedThemeDialog(theme: CustomTheme?, onClose: () -> Unit) {
+    val current = theme ?: return
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.theme_title)) },
+        text = { Text(current.name) },
+        confirmButton = {
+            TextButton(onClick = {
+                Appearance.apply(current)
+                onClose()
+            }) { Text(stringResource(R.string.theme_received_use)) }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                Appearance.save(current)
+                onClose()
+            }) { Text(stringResource(R.string.theme_received_add)) }
+        },
+    )
+}
+
+@Composable
+private fun ImportLinkDialog(onClose: () -> Unit, onImport: (String) -> Unit) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    fun paste() {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val pasted = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+        if (!pasted.isNullOrBlank()) text = pasted.trim()
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.theme_import_link)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.theme_link_label)) },
+                    minLines = 3,
+                )
+                TextButton(onClick = { paste() }) { Text(stringResource(R.string.theme_paste)) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank()) {
+                Text(stringResource(R.string.theme_import_action))
+            }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun ThemeCodeDialog(theme: CustomTheme, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val link = remember(theme) { ThemeSharing.link(theme) }
+    val bitmap = remember(theme) { ThemeSharing.qrBitmap(theme, 720) }
+    var copied by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(theme.name) },
+        text = {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        stringResource(R.string.theme_qr_accessibility, theme.name),
+                        Modifier.size(220.dp),
+                    )
+                    Text(
+                        stringResource(R.string.theme_qr_hint),
+                        color = Palette.textSecondary,
+                        style = Type.caption,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                if (link != null) {
+                    Chip(R.string.theme_copy_link, copied) {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Melo theme", link))
+                        copied = true
+                    }
+                    Chip(R.string.theme_share_link, false) {
+                        runCatching {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                            context.startActivity(Intent.createChooser(send, null))
+                        }
+                    }
+                    if (bitmap != null) {
+                        Chip(R.string.theme_share_image, false) {
+                            scope.launch {
+                                try {
+                                    val directory = File(context.cacheDir, "shared").apply { mkdirs() }
+                                    val safe = theme.name.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("")
+                                    val file = File(directory, "Theme-${safe.ifEmpty { "Melo" }}.png")
+                                    withContext(Dispatchers.IO) {
+                                        file.outputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+                                    }
+                                    context.shareFile(file, "image/png")
+                                } catch (_: IOException) {
+                                    failed = true
+                                }
+                            }
+                        }
+                    }
+                    if (copied) {
+                        Text(stringResource(R.string.theme_link_copied), color = Palette.accent, style = Type.caption)
+                    }
+                } else {
+                    Text(stringResource(R.string.theme_import_error), color = Palette.accent, style = Type.caption)
+                }
+                if (failed) {
+                    Text(stringResource(R.string.theme_file_failed), color = Palette.accent, style = Type.caption)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable
@@ -1625,6 +1793,34 @@ private fun GalleryPage(onBack: () -> Unit) {
                         Appearance.apply(item.theme)
                         onBack()
                     })
+                }
+            }
+            if (loaded != null) {
+                item(key = "suggest") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.theme_gallery_suggest_note),
+                            color = Palette.textSecondary,
+                            style = Type.caption,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            stringResource(R.string.theme_gallery_suggest),
+                            Modifier.pressable {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/toussaintrgn/Melo/tree/main/themes")),
+                                    )
+                                }
+                            }.padding(4.dp),
+                            Palette.accent,
+                            style = Type.body(15.sp, FontWeight.SemiBold),
+                        )
+                    }
                 }
             }
         }

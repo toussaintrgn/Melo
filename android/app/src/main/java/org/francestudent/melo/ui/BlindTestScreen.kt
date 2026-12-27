@@ -64,6 +64,16 @@ fun BlindTestPage(library: LibraryViewModel, player: PlayerViewModel, playing: P
     val playlists by library.playlists.collectAsStateWithLifecycle()
     val favorites by library.favorites.collectAsStateWithLifecycle()
 
+    // Only lists with at least 4 different playable songs, like iOS BlindTestView.
+    val playableFavorites = remember(favorites) { BlindTest.playable(favorites) }
+    var eligiblePlaylists by remember { mutableStateOf<List<org.francestudent.melo.data.PlaylistSummary>?>(null) }
+    LaunchedEffect(playlists) {
+        eligiblePlaylists = playlists.filter { playlist ->
+            playlist.trackCount >= BlindTest.CHOICE_COUNT &&
+                BlindTest.playable(library.playlistTracksOnce(playlist.id)).size >= BlindTest.CHOICE_COUNT
+        }
+    }
+
     var pool by remember { mutableStateOf<List<Track>?>(null) }
     var questions by remember { mutableStateOf<List<BlindTestQuestion>>(emptyList()) }
     var index by remember { mutableIntStateOf(0) }
@@ -136,17 +146,19 @@ fun BlindTestPage(library: LibraryViewModel, player: PlayerViewModel, playing: P
                         style = Type.body(15.sp),
                     )
                 }
-                if (favorites.isNotEmpty()) {
+                val hasFavorites = playableFavorites.size >= BlindTest.CHOICE_COUNT
+                val eligible = eligiblePlaylists.orEmpty()
+                if (hasFavorites) {
                     item(key = "favorites") {
                         CollectionRow(
                             stringResource(R.string.favorites),
-                            pluralStringResource(R.plurals.track_count, favorites.size, favorites.size),
-                            onClick = { start(favorites) },
+                            pluralStringResource(R.plurals.track_count, playableFavorites.size, playableFavorites.size),
+                            onClick = { start(playableFavorites) },
                         ) { SymbolArtwork(R.drawable.ic_heart, 52.dp) }
                     }
                 }
-                items(playlists.size, key = { "playlist:$it" }) { position ->
-                    val playlist = playlists[position]
+                items(eligible.size, key = { "playlist:${eligible.getOrNull(it)?.id ?: it}" }) { position ->
+                    val playlist = eligible[position]
                     CollectionRow(
                         playlist.name,
                         pluralStringResource(R.plurals.track_count, playlist.trackCount, playlist.trackCount),
@@ -157,6 +169,16 @@ fun BlindTestPage(library: LibraryViewModel, player: PlayerViewModel, playing: P
                             }
                         },
                     ) { PlaylistCover(playlist, 52.dp) }
+                }
+                if (eligiblePlaylists != null && !hasFavorites && eligible.isEmpty()) {
+                    item(key = "need") {
+                        Text(
+                            stringResource(R.string.blind_test_need),
+                            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            Palette.textSecondary,
+                            style = Type.body(15.sp),
+                        )
+                    }
                 }
             }
         }

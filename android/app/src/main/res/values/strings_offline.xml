@@ -8,4 +8,16 @@
     <string name="offline_remove_all_question">Remove all downloads?</string>
     <string name="offline_remove_all_message">Songs stay in your playlists and liked songs.</string>
     <string name="offline_remove_all_confirm">Remove all</string>
+    <string name="offline_retry_download">Retry download</string>
+    <string name="offline_cancel_download">Cancel download</string>
+    <string name="offline_download_rest">Download the rest (%1$d)</string>
+    <string name="offline_cancel_downloads">Cancel downloads (%1$d)</string>
+    <string name="offline_only_downloaded_active">Downloaded only ✓</string>
+    <string name="offline_sort_size">Size</string>
+    <string name="offline_sort_title">Title</string>
+    <string name="offline_section_progress">In progress</string>
+    <string name="offline_section_failed">Failed</string>
+    <string name="offline_section_downloaded">Downloaded</string>
+    <string name="offline_retry_all">Retry all</string>
+    <string name="offline_waiting_wifi">Waiting for Wi-Fi</string>
 </resources>

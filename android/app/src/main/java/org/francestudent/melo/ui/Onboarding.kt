@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,11 +26,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.francestudent.melo.R
 import org.francestudent.melo.Tab
@@ -40,6 +44,8 @@ import org.francestudent.melo.Tab
 @Composable
 fun Onboarding(onFinish: (Tab?) -> Unit) {
     val library: LibraryViewModel = viewModel()
+    val playlists by library.playlists.collectAsStateWithLifecycle()
+    val hasPlaylist = playlists.isNotEmpty()
     // 0 = notice, 1 = theme, 2 = import, 3 = first song.
     var step by rememberSaveable { mutableIntStateOf(0) }
     var importing by rememberSaveable { mutableStateOf(false) }
@@ -79,7 +85,7 @@ fun Onboarding(onFinish: (Tab?) -> Unit) {
                 when (step) {
                     0 -> Notice()
                     1 -> ThemeStep()
-                    2 -> ImportStep()
+                    2 -> ImportStep(hasPlaylist)
                     else -> FirstSongStep()
                 }
             }
@@ -87,15 +93,27 @@ fun Onboarding(onFinish: (Tab?) -> Unit) {
                 0 -> MeloButton(R.string.understood, Modifier.fillMaxWidth()) { step = 1 }
                 1 -> MeloButton(R.string.continue_text, Modifier.fillMaxWidth()) { step = 2 }
                 2 -> {
-                    MeloButton(R.string.import_playlist_button, Modifier.fillMaxWidth(), R.drawable.ic_download, primary = false) {
+                    MeloButton(
+                        R.string.import_playlist_button,
+                        Modifier.fillMaxWidth(),
+                        R.drawable.ic_download,
+                        primary = !hasPlaylist,
+                    ) {
                         importing = true
                     }
-                    MeloButton(R.string.continue_text, Modifier.fillMaxWidth()) { step = 3 }
+                    MeloButton(R.string.continue_text, Modifier.fillMaxWidth(), primary = hasPlaylist) { step = 3 }
                 }
                 else -> {
-                    MeloButton(R.string.search_song, Modifier.fillMaxWidth(), R.drawable.ic_search) { onFinish(Tab.Search) }
+                    if (hasPlaylist) {
+                        MeloButton(R.string.open_library, Modifier.fillMaxWidth(), R.drawable.ic_library) { onFinish(Tab.Library) }
+                    }
+                    MeloButton(
+                        R.string.search_song,
+                        Modifier.fillMaxWidth(),
+                        R.drawable.ic_search,
+                        primary = !hasPlaylist,
+                    ) { onFinish(Tab.Search) }
                     MeloButton(R.string.listen_radio, Modifier.fillMaxWidth(), R.drawable.ic_radio, primary = false) { onFinish(Tab.Live) }
-                    MeloButton(R.string.open_library, Modifier.fillMaxWidth(), R.drawable.ic_library, primary = false) { onFinish(Tab.Library) }
                 }
             }
         }
@@ -144,9 +162,23 @@ private fun ThemeStep() {
 }
 
 @Composable
-private fun ImportStep() {
+private fun ImportStep(hasPlaylist: Boolean) {
     MonumentEmblem(96.dp)
     StepTitle(R.string.import_playlist_title, R.string.import_playlist_help)
+    if (hasPlaylist) {
+        Row(
+            Modifier.panel().padding(horizontal = 14.dp, vertical = 10.dp),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp), Palette.accent)
+            Text(
+                stringResource(R.string.onboarding_playlist_added),
+                color = Palette.accent,
+                style = Type.body(15.sp),
+            )
+        }
+    }
 }
 
 @Composable

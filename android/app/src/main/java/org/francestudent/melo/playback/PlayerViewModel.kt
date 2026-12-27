@@ -10,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +133,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Stops playback without dropping the queue. */
     fun pause() = control { playWhenReady = false }
+
+    /** Stops playback, empties the queue and forgets the saved queue, like the stop button on iOS. */
+    fun stop() {
+        radioJob?.cancel()
+        forgetRemoval()
+        val app = getApplication<Application>()
+        app.graph.sleepTimer.value = null
+        control {
+            playWhenReady = false
+            this.stop()
+            clearMediaItems()
+            shuffleModeEnabled = false
+            repeatMode = Player.REPEAT_MODE_OFF
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            // An empty saved queue reads back as null: nothing is restored on the next launch.
+            runCatching { app.graph.queueStore.write(SavedQueue(emptyList(), 0, 0)) }
+        }
+    }
 
     fun next() = control { seekToNextMediaItem(); prepare() }
 

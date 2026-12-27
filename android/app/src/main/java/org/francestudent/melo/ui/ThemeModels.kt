@@ -624,7 +624,9 @@ object Looks {
 
 
 /** True when [hour] (0..23) is in the night range of the automatic theme. */
-fun isNightHour(hour: Int, dayStart: Int, nightStart: Int): Boolean = hour >= nightStart || hour < dayStart
+fun isNightHour(hour: Int, dayStart: Int, nightStart: Int): Boolean =
+    if (dayStart <= nightStart) hour < dayStart || hour >= nightStart
+    else hour >= nightStart && hour < dayStart
 
 // MARK: - Custom themes
 

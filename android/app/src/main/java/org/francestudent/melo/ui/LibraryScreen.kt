@@ -1,5 +1,8 @@
 package org.francestudent.melo.ui
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -56,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.francestudent.melo.R
+import org.francestudent.melo.data.DownloadItem
 import org.francestudent.melo.data.DownloadStatus
 import org.francestudent.melo.data.PlaylistSummary
 import org.francestudent.melo.data.TrackMatcher
@@ -459,6 +463,7 @@ fun PlayButtons(tracks: List<Track>, player: PlayerViewModel) {
 @Composable
 private fun Favorites(library: LibraryViewModel, player: PlayerViewModel, playing: PlayerState, onBack: () -> Unit) {
     val tracks by library.favorites.collectAsStateWithLifecycle()
+    val downloads by library.downloads.collectAsStateWithLifecycle()
     val downloaded = library.downloadedIds()
     var filter by rememberSaveable { mutableStateOf("") }
     var onlyDownloaded by rememberSaveable { mutableStateOf(false) }
@@ -528,6 +533,22 @@ private fun Favorites(library: LibraryViewModel, player: PlayerViewModel, playin
                                         onlyDownloaded = !onlyDownloaded
                                     },
                                 )
+                                for (action in downloadListActions(tracks, downloads, library)) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            val text = if (action.args.isEmpty()) {
+                                                stringResource(action.label)
+                                            } else {
+                                                stringResource(action.label, *action.args.toTypedArray())
+                                            }
+                                            Text(text, style = Type.body())
+                                        },
+                                        onClick = {
+                                            showsMenu = false
+                                            action.run()
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -734,15 +755,48 @@ private fun History(library: LibraryViewModel, player: PlayerViewModel, playing:
     }
 }
 
+private enum class DownloadsSort { Size, Title }
+
+/** True when the current network is not metered (Wi-Fi, Ethernet…). */
+private fun Context.isOnUnmeteredNetwork(): Boolean = try {
+    val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val capabilities = manager?.getNetworkCapabilities(manager.activeNetwork)
+    capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+} catch (_: RuntimeException) {
+    false
+}
+
 @Composable
 private fun DownloadList(library: LibraryViewModel, player: PlayerViewModel, playing: PlayerState, onBack: () -> Unit) {
+    val context = LocalContext.current
     val downloads by library.downloads.collectAsStateWithLifecycle()
-    val ready = downloads.filter { it.status == DownloadStatus.Done }.map { it.track }
+    val done = downloads.filter { it.status == DownloadStatus.Done }
+    val ready = done.map { it.track }
     val size by produceState(0L, ready.size, downloads.size) { value = library.offlineSize() }
+    val sizes by produceState<Map<String, Long>>(emptyMap(), ready.map { it.id }) { value = library.downloadSizes() }
     var wifiOnly by remember { mutableStateOf(library.wifiOnly) }
+    var sortName by rememberSaveable { mutableStateOf(DownloadsSort.Size.name) }
+    val sortOrder = runCatching { DownloadsSort.valueOf(sortName) }.getOrDefault(DownloadsSort.Size)
     var confirmsRemoveAll by remember { mutableStateOf(false) }
-    val graph = LocalContext.current.graph
     val scope = rememberCoroutineScope()
+    val graph = context.graph
+
+    val inProgress = downloads.filter { it.status == DownloadStatus.Pending }
+        .sortedWith(compareBy<DownloadItem>({ it.track.title.lowercase() }, { it.track.id }))
+    val failed = downloads.filter { it.status == DownloadStatus.Failed }
+        .sortedWith(compareBy<DownloadItem>({ it.track.title.lowercase() }, { it.track.id }))
+    val sortedDone = remember(done, sortOrder, sizes) {
+        when (sortOrder) {
+            DownloadsSort.Title -> done.sortedWith(compareBy<DownloadItem>({ it.track.title.lowercase() }, { it.track.id }))
+            DownloadsSort.Size -> done.sortedWith(
+                compareByDescending<DownloadItem> { sizes[it.track.id] ?: 0L }
+                    .thenBy { it.track.title.lowercase() }
+                    .thenBy { it.track.id },
+            )
+        }
+    }
+    val sortedTracks = sortedDone.map { it.track }
 
     if (confirmsRemoveAll) {
         AlertDialog(
@@ -767,7 +821,7 @@ private fun DownloadList(library: LibraryViewModel, player: PlayerViewModel, pla
         }
     }
     LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
-        item {
+        item(key = "header") {
             LargeTitle(stringResource(R.string.downloads))
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().panel().padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -785,12 +839,21 @@ private fun DownloadList(library: LibraryViewModel, player: PlayerViewModel, pla
                     )
                 }
                 Text(
-                    stringResource(R.string.space_used, Formatter.formatShortFileSize(LocalContext.current, size)),
+                    stringResource(R.string.space_used, Formatter.formatShortFileSize(context, size)),
                     color = Palette.textSecondary,
                     style = Type.caption,
                 )
             }
-            if (ready.isNotEmpty()) PlayButtons(ready, player)
+            if (downloads.isNotEmpty()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 4.dp),
+                    Arrangement.spacedBy(8.dp),
+                ) {
+                    Chip(R.string.offline_sort_size, sortOrder == DownloadsSort.Size) { sortName = DownloadsSort.Size.name }
+                    Chip(R.string.offline_sort_title, sortOrder == DownloadsSort.Title) { sortName = DownloadsSort.Title.name }
+                }
+            }
+            if (sortedTracks.isNotEmpty()) PlayButtons(sortedTracks, player)
             if (downloads.isEmpty()) {
                 Text(
                     stringResource(R.string.no_download),
@@ -800,15 +863,94 @@ private fun DownloadList(library: LibraryViewModel, player: PlayerViewModel, pla
                 )
             }
         }
-        items(downloads, key = { it.track.id }) { download ->
-            val track = download.track
-            val isReady = download.status == DownloadStatus.Done
-            val play = { if (isReady) player.play(ready, ready.indexOf(track)) else player.play(listOf(track), 0) }
-            TrackRow(track, track.id == playing.track?.id, play, playing.isPlaying, isReady) {
-                val retry = MenuAction(R.string.retry) { library.download(listOf(track)) }
-                TrackMenu(track, player, library, listOf(retry).filter { download.status == DownloadStatus.Failed })
+        if (inProgress.isNotEmpty()) {
+            item(key = "progress:header") {
+                SectionHeader(
+                    stringResource(R.string.offline_section_progress),
+                    Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
+                if (wifiOnly && !context.isOnUnmeteredNetwork()) {
+                    Text(
+                        stringResource(R.string.offline_waiting_wifi),
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        Palette.textSecondary,
+                        style = Type.caption,
+                    )
+                }
             }
-            StatusOf(download.status, download.progress)
+            items(inProgress, key = { "progress:${it.track.id}" }) { download ->
+                val track = download.track
+                TrackRow(
+                    track,
+                    track.id == playing.track?.id,
+                    { player.play(listOf(track), 0) },
+                    playing.isPlaying,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActionIcon(
+                            R.drawable.ic_close,
+                            R.string.offline_cancel_download,
+                            size = 20.dp,
+                            tint = Palette.textSecondary,
+                        ) { library.cancelDownload(track.id) }
+                        TrackMenu(track, player, library)
+                    }
+                }
+                StatusOf(download.status, download.progress)
+            }
+        }
+        if (failed.isNotEmpty()) {
+            item(key = "failed:header") {
+                SectionHeader(
+                    stringResource(R.string.offline_section_failed),
+                    Modifier.padding(top = 16.dp, bottom = 4.dp),
+                    action = R.string.offline_retry_all to {
+                        library.download(failed.map { it.track })
+                    },
+                )
+            }
+            items(failed, key = { "failed:${it.track.id}" }) { download ->
+                val track = download.track
+                TrackRow(
+                    track,
+                    track.id == playing.track?.id,
+                    { player.play(listOf(track), 0) },
+                    playing.isPlaying,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActionIcon(
+                            R.drawable.ic_update,
+                            R.string.offline_retry_download,
+                            size = 20.dp,
+                            tint = Palette.textSecondary,
+                        ) { library.download(listOf(track)) }
+                        TrackMenu(track, player, library)
+                    }
+                }
+                StatusOf(download.status, download.progress)
+            }
+        }
+        if (sortedDone.isNotEmpty()) {
+            item(key = "done:header") {
+                SectionHeader(
+                    stringResource(R.string.offline_section_downloaded),
+                    Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
+            }
+            itemsIndexed(sortedDone, key = { _, item -> "done:${item.track.id}" }) { index, download ->
+                val track = download.track
+                val bytes = sizes[track.id]
+                TrackRow(
+                    track,
+                    track.id == playing.track?.id,
+                    { player.play(sortedTracks, index) },
+                    playing.isPlaying,
+                    isDownloaded = true,
+                    note = bytes?.let { Formatter.formatShortFileSize(context, it) },
+                ) {
+                    TrackMenu(track, player, library)
+                }
+            }
         }
     }
 }

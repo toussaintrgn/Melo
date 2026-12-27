@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_forget_matches">Forget import matches</string>
+    <string name="settings_forget_matches_note">Clears the remembered matches used by playlist imports.</string>
+    <string name="settings_matches_cleared">Import matches forgotten.</string>
+</resources>

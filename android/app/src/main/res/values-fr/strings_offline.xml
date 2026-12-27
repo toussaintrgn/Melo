@@ -8,4 +8,16 @@
     <string name="offline_remove_all_question">Supprimer tous les téléchargements ?</string>
     <string name="offline_remove_all_message">Les titres restent dans tes playlists et tes favoris.</string>
     <string name="offline_remove_all_confirm">Tout supprimer</string>
+    <string name="offline_retry_download">Relancer le téléchargement</string>
+    <string name="offline_cancel_download">Annuler le téléchargement</string>
+    <string name="offline_download_rest">Télécharger le reste (%1$d)</string>
+    <string name="offline_cancel_downloads">Annuler les téléchargements (%1$d)</string>
+    <string name="offline_only_downloaded_active">Téléchargés seulement ✓</string>
+    <string name="offline_sort_size">Taille</string>
+    <string name="offline_sort_title">Titre</string>
+    <string name="offline_section_progress">En cours</string>
+    <string name="offline_section_failed">En échec</string>
+    <string name="offline_section_downloaded">Téléchargés</string>
+    <string name="offline_retry_all">Tout relancer</string>
+    <string name="offline_waiting_wifi">En attente du Wi-Fi</string>
 </resources>

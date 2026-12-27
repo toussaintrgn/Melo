@@ -1,5 +1,6 @@
 package org.francestudent.melo.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,11 +57,11 @@ import org.francestudent.melo.model.ReleasesPage
 import org.francestudent.melo.model.ReleasesRoute
 import org.francestudent.melo.model.Route
 import org.francestudent.melo.model.SearchItem
+import org.francestudent.melo.model.Track
+import org.francestudent.melo.model.formatDuration
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 import java.io.IOException
-
-private const val SHOWN_TOP_TRACKS = 5
 
 private val Route.title
 get() = when (this) {
@@ -90,7 +95,7 @@ fun CatalogScreen(
     }
     when (val current = page) {
         is ArtistPage -> ArtistContent(current, player, library, playing, onBack)
-        is CollectionPage -> CollectionContent(current, player, library, playing, onBack)
+        is CollectionPage -> CollectionContent(current, player, library, playing, isAlbum = route is AlbumRoute, onBack = onBack)
         is ReleasesPage -> Releases(route.title, current, player, onBack)
         null -> Column(Modifier.fillMaxSize()) {
             BackBar(onBack, route.title)
@@ -163,7 +168,7 @@ fun ArtistContent(
                     SectionHeader(popular, Modifier.padding(top = 12.dp, bottom = 8.dp), all)
                 }
             }
-            itemsIndexed(page.topTracks.take(SHOWN_TOP_TRACKS)) { index, track ->
+            itemsIndexed(page.topTracks) { index, track ->
                 TrackRow(
                     track,
                     track.id == playing.track?.id,
@@ -215,6 +220,7 @@ fun CollectionContent(
     player: PlayerViewModel,
     library: LibraryViewModel,
     playing: PlayerState,
+    isAlbum: Boolean = false,
     onBack: () -> Unit,
 ) {
     val openPage = LocalOpenPage.current
@@ -254,15 +260,80 @@ fun CollectionContent(
             }
             // The same song can be in a playlist several times: no key.
             itemsIndexed(page.tracks) { index, track ->
-                TrackRow(
-                    track,
-                    track.id == playing.track?.id,
-                    onClick = { player.play(page.tracks, index) },
-                    isPlaying = playing.isPlaying,
-                    isDownloaded = track.id in downloaded,
-                ) { TrackMenu(track, player, library) }
+                val isCurrent = track.id == playing.track?.id
+                val isDownloaded = track.id in downloaded
+                val onClick = { player.play(page.tracks, index) }
+                if (isAlbum) {
+                    AlbumTrackRow(index + 1, track, isCurrent, isDownloaded, onClick) {
+                        TrackMenu(track, player, library)
+                    }
+                } else {
+                    TrackRow(
+                        track,
+                        isCurrent,
+                        onClick = onClick,
+                        isPlaying = playing.isPlaying,
+                        isDownloaded = isDownloaded,
+                    ) { TrackMenu(track, player, library) }
+                }
             }
         }
+    }
+}
+
+
+/** Album row: track number instead of the cover, like iOS `TrackRow(showsArtwork: false, index:)`. */
+@Composable
+private fun AlbumTrackRow(
+    index: Int,
+    track: Track,
+    isCurrent: Boolean,
+    isDownloaded: Boolean,
+    onClick: () -> Unit,
+    trailing: @Composable () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Text(
+            index.toString(),
+            Modifier.width(28.dp),
+            color = if (isCurrent) Palette.accent else Palette.textSecondary,
+            style = Type.label(15.sp, FontWeight.SemiBold),
+        )
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(
+                track.title,
+                color = if (isCurrent) Palette.accent else Palette.text,
+                style = Type.body(weight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (isDownloaded) {
+                    Icon(
+                        painterResource(R.drawable.ic_downloaded),
+                        stringResource(R.string.downloaded),
+                        Modifier.size(13.dp),
+                        Palette.accent,
+                    )
+                }
+                val duration = track.durationSeconds?.let { formatDuration(it.toLong()) }
+                Text(
+                    listOfNotNull(track.artistName.ifEmpty { null }, duration).joinToString(" · "),
+                    color = Palette.textSecondary,
+                    style = Type.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        trailing()
     }
 }
 

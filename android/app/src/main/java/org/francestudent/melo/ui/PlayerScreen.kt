@@ -4,8 +4,12 @@ import android.view.SurfaceView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,6 +20,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +46,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -60,9 +68,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,6 +110,7 @@ import org.francestudent.melo.model.formatDuration
 import org.francestudent.melo.playback.ClipPlayer
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
+import kotlin.math.sin
 
 private data class Progress(val positionMs: Long = 0, val durationMs: Long = 0) {
     val fraction get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -113,6 +126,7 @@ private fun rememberProgress(player: PlayerViewModel, trackId: String?): State<P
     }
 
 /** Mini player of the current track: floating capsule, or docked bar on the theme panel. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MiniPlayer(state: PlayerState, player: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val track = state.track ?: return
@@ -124,34 +138,151 @@ fun MiniPlayer(state: PlayerState, player: PlayerViewModel, onOpen: () -> Unit, 
     } else {
         Modifier.glass()
     }
-    Row(
-        modifier.fillMaxWidth().then(surface).clickable(onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 12.dp),
-        Arrangement.spacedBy(10.dp),
-        Alignment.CenterVertically,
+    var showsStopMenu by remember { mutableStateOf(false) }
+    var draggedUp by remember { mutableFloatStateOf(0f) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { draggedUp = 0f },
+                    onDragEnd = {
+                        if (draggedUp < -30.dp.toPx()) onOpen()
+                        draggedUp = 0f
+                    },
+                    onDragCancel = { draggedUp = 0f },
+                ) { _, amount -> draggedUp += amount }
+            },
     ) {
-        Artwork(track.artworkUrl, 34.dp)
-        Column(Modifier.weight(1f)) {
-            Line(track.title, Type.body(15.sp, FontWeight.SemiBold))
-            when {
-                state.hasFailed -> Line(stringResource(R.string.playback_failed), Type.caption2, color = Palette.accent)
-                state.isPlaying && state.isLoading ->
-                    Line(stringResource(R.string.loading), Type.caption2, color = Palette.accent)
-                else -> Line(track.artistName, Type.caption, color = Palette.textSecondary)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(surface)
+                .combinedClickable(
+                    onClick = onOpen,
+                    onLongClick = { showsStopMenu = true },
+                ),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                Arrangement.spacedBy(10.dp),
+                Alignment.CenterVertically,
+            ) {
+                Artwork(track.artworkUrl, 34.dp)
+                Column(Modifier.weight(1f)) {
+                    Line(track.title, Type.body(15.sp, FontWeight.SemiBold))
+                    when {
+                        state.hasFailed -> Line(stringResource(R.string.playback_failed), Type.caption2, color = Palette.accent)
+                        state.isPlaying && state.isLoading ->
+                            Line(stringResource(R.string.loading), Type.caption2, color = Palette.accent)
+                        else -> Line(track.artistName, Type.caption, color = Palette.textSecondary)
+                    }
+                }
+                ActionIcon(
+                    if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+                    if (state.isPlaying) R.string.pause else R.string.play,
+                    size = 28.dp,
+                    onClick = player::togglePlay,
+                )
+                ActionIcon(R.drawable.ic_next, R.string.next, enabled = state.hasNext, onClick = player::next)
+            }
+            MiniProgress(state, player, track.id)
+        }
+        DropdownMenu(
+            expanded = showsStopMenu,
+            onDismissRequest = { showsStopMenu = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = Palette.elevated,
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.stop_playback), style = Type.body(), color = Palette.accent) },
+                onClick = {
+                    showsStopMenu = false
+                    player.stop()
+                },
+            )
+        }
+    }
+}
+
+/** Progress line at the bottom of the mini player; a scanning segment while the track loads. */
+@Composable
+private fun MiniProgress(state: PlayerState, player: PlayerViewModel, trackId: String) {
+    if (state.isLoading && !state.isPlaying) {
+        val transition = rememberInfiniteTransition(label = "miniScan")
+        val phase by transition.animateFloat(
+            initialValue = -0.3f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "miniScanPhase",
+        )
+        Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+            drawRect(Palette.outline, size = size)
+            drawRect(Palette.accent, topLeft = Offset(size.width * phase, 0f), size = Size(size.width * 0.3f, size.height))
+        }
+        return
+    }
+    val progress by rememberProgress(player, trackId)
+    val kind = Appearance.look.scrubber
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val w = size.width
+        val h = size.height
+        val x = w * progress.fraction
+        val played = Palette.accent
+        val rest = Palette.outline
+        fun line(thickness: Float) {
+            val y = h - thickness
+            drawRect(rest, Offset(0f, y), Size(w, thickness))
+            drawRect(played, Offset(0f, y), Size(x, thickness))
+        }
+        fun marks(step: Float, side: Float, round: Boolean) {
+            var start = 0f
+            while (start < w) {
+                val markHeight = if (round) side else h - 1.dp.toPx()
+                val top = Offset(start + (step - side) / 2f, h / 2f - markHeight / 2f)
+                val color = if (start < x) played else rest
+                if (round) drawOval(color, top, Size(side, markHeight)) else drawRect(color, top, Size(side, markHeight))
+                start += step
             }
         }
-        ActionIcon(
-            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-            if (state.isPlaying) R.string.pause else R.string.play,
-            size = 28.dp,
-            onClick = player::togglePlay,
-        )
-        ActionIcon(R.drawable.ic_next, R.string.next, enabled = state.hasNext, onClick = player::next)
+        when (kind) {
+            ScrubberKind.Line -> line(2.dp.toPx())
+            ScrubberKind.Gloss -> line(4.dp.toPx())
+            ScrubberKind.Ink -> line(h)
+            ScrubberKind.Groove, ScrubberKind.Tape -> {
+                line(2.dp.toPx())
+                val knob = 6.dp.toPx()
+                val left = (x - knob / 2f).coerceIn(0f, (w - knob).coerceAtLeast(0f))
+                drawRoundRect(played, Offset(left, 0f), Size(knob, h), CornerRadius(2.dp.toPx()))
+            }
+            ScrubberKind.Meter -> marks(8.dp.toPx(), 6.dp.toPx(), round = false)
+            ScrubberKind.Halftone -> marks(5.dp.toPx(), 3.5.dp.toPx(), round = true)
+            ScrubberKind.Lights -> marks(11.dp.toPx(), 5.dp.toPx(), round = true)
+            ScrubberKind.Wave -> {
+                val on = Path()
+                val off = Path()
+                fun yAt(position: Float): Float = h / 2f + 2.dp.toPx() * sin(position / 6f)
+                on.moveTo(0f, yAt(0f))
+                off.moveTo(x, yAt(x))
+                var position = 0f
+                while (position <= w) {
+                    val y = yAt(position)
+                    if (position <= x) on.lineTo(position, y) else off.lineTo(position, y)
+                    position += 2.dp.toPx()
+                }
+                drawPath(off, rest, style = Stroke(width = 1.5.dp.toPx()))
+                drawPath(on, played, style = Stroke(width = 2.dp.toPx()))
+            }
+        }
     }
 }
 
 @Composable
 fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryViewModel, onClose: () -> Unit) {
-    val track = state.track ?: return
+    val track = state.track
+    // Stopping the playback empties the track: leave the full player too.
+    LaunchedEffect(track == null) { if (track == null) onClose() }
+    if (track == null) return
     var showsQueue by rememberSaveable { mutableStateOf(false) }
     var showsLyrics by rememberSaveable { mutableStateOf(false) }
     var isRaving by rememberSaveable { mutableStateOf(false) }
@@ -320,6 +451,7 @@ private fun Header(
                     },
                 )
             }
+            add(MenuAction(R.string.stop_playback) { player.stop() })
         }
         TrackMenu(track, player, library, extras, tint = Palette.text)
     }

@@ -1,6 +1,8 @@
 package org.francestudent.melo.ui
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,6 +64,7 @@ import org.francestudent.melo.R
 import org.francestudent.melo.data.DecodingException
 import org.francestudent.melo.data.ImportMatch
 import org.francestudent.melo.data.ImportPlanner
+import org.francestudent.melo.data.ImportSource
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
 import java.io.IOException
@@ -115,6 +118,7 @@ fun ImportScreen(library: LibraryViewModel, onBack: () -> Unit) {
             ImportState.Reading -> Message {
                 CircularProgressIndicator()
                 MessageText(R.string.import_reading)
+                MeloButton(R.string.cancel, primary = false) { library.resetImport() }
             }
             is ImportState.Matching -> Message {
                 Text(stringResource(R.string.import_matching, current.done, current.total))
@@ -122,6 +126,7 @@ fun ImportScreen(library: LibraryViewModel, onBack: () -> Unit) {
                     progress = { current.total.toFloat().let { if (it == 0f) 0f else current.done / it } },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                MeloButton(R.string.cancel, primary = false) { library.resetImport() }
             }
             is ImportState.Preview -> Preview(current, library, close)
             ImportState.Background -> Message {
@@ -146,6 +151,7 @@ private fun InputStep(
     onStart: () -> Unit,
     onBackground: () -> Unit,
 ) {
+    val context = LocalContext.current
     var isFocused by remember { mutableStateOf(false) }
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(16.dp).padding(bottom = LocalBarSpace.current),
@@ -169,6 +175,22 @@ private fun InputStep(
                 cursorBrush = SolidColor(Palette.accent),
             )
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ImportSource.detect(input)?.let { source ->
+                Text(
+                    stringResource(sourceName(source)),
+                    Modifier.weight(1f),
+                    color = Palette.accent,
+                    style = Type.label(13.sp, FontWeight.SemiBold),
+                )
+            } ?: Box(Modifier.weight(1f))
+            MeloButton(R.string.import_paste, primary = false) {
+                val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val pasted = manager?.primaryClip?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)?.coerceToText(context)?.toString()
+                if (!pasted.isNullOrBlank()) onChange(pasted)
+            }
+        }
         error?.let { Text(stringResource(it), color = Palette.accent, style = Type.body(15.sp)) }
         MeloButton(R.string.import_action, Modifier.fillMaxWidth(), enabled = input.isNotBlank(), onClick = onStart)
         MeloButton(
@@ -179,7 +201,25 @@ private fun InputStep(
             enabled = input.isNotBlank(),
             onClick = onBackground,
         )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.import_limits_title),
+                color = Palette.textSecondary,
+                style = Type.label(11.sp, FontWeight.Bold),
+            )
+            Text(stringResource(R.string.import_limits), color = Palette.textSecondary, style = Type.body(13.sp))
+        }
     }
+}
+
+/** Name of the source found in the pasted text, shown above the paste button. */
+private fun sourceName(source: ImportSource): Int = when (source) {
+    is ImportSource.YouTube -> R.string.import_source_youtube
+    is ImportSource.Spotify -> R.string.import_source_spotify
+    is ImportSource.Deezer, is ImportSource.DeezerShortLink -> R.string.import_source_deezer
+    is ImportSource.AppleMusic -> R.string.import_source_apple
+    is ImportSource.SoundCloud -> R.string.import_source_soundcloud
+    is ImportSource.Text -> R.string.import_source_text
 }
 
 @Composable

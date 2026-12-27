@@ -22,6 +22,7 @@ import org.francestudent.melo.data.LibraryDao
 import org.francestudent.melo.data.StreamUnavailableException
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -36,15 +37,23 @@ internal fun autoDownloadCandidates(tracks: List<Track>, states: Map<String, Dow
 class Downloads(context: Context, private val library: LibraryDao, private val files: OfflineFiles) {
     private val work by lazy { WorkManager.getInstance(context) }
     private val preferences = context.getSharedPreferences("downloads", Context.MODE_PRIVATE)
+    private val root = File(context.applicationContext.noBackupFilesDir, "offline")
 
     /** Applies to the downloads requested afterwards. */
     var wifiOnly: Boolean
         get() = preferences.getBoolean("wifiOnly", false)
         set(value) = preferences.edit { putBoolean("wifiOnly", value) }
 
+    /**
+     * Requests downloads for [tracks]: downloadable ones that are not downloaded yet and not
+     * already queued or running. Failed downloads are started again.
+     */
     suspend fun request(tracks: List<Track>) {
-        val done = library.downloadedIds().toSet()
-        val missing = tracks.distinctBy { it.id }.filter { it.id !in done }
+        val states = library.downloads().first().associate { it.track.id to it.status }
+        val missing = tracks.distinctBy { it.id }.filter { track ->
+            track.isDownloadable && (states[track.id] == null || states[track.id] == DownloadStatus.Failed)
+        }
+        if (missing.isEmpty()) return
         val now = System.currentTimeMillis()
         library.saveTracks(missing)
         library.saveDownloads(missing.map { Download(it.id, now) })
@@ -60,6 +69,40 @@ class Downloads(context: Context, private val library: LibraryDao, private val f
     }
 
     suspend fun remove(trackId: String) = removeTracks(listOf(trackId))
+
+    /** Stops the downloads in progress among [trackIds]. Finished and failed ones are kept. */
+    suspend fun cancelDownloads(trackIds: Collection<String>) {
+        val wanted = trackIds.distinct().toSet()
+        if (wanted.isEmpty()) return
+        val pending = library.downloads().first()
+            .filter { it.status == DownloadStatus.Pending && it.track.id in wanted }
+            .map { it.track.id }
+        if (pending.isNotEmpty()) removeTracks(pending)
+    }
+
+    /** Removes the finished downloads among [trackIds]. */
+    suspend fun removeDownloaded(trackIds: Collection<String>) {
+        val wanted = trackIds.distinct().toSet()
+        if (wanted.isEmpty()) return
+        val done = library.downloads().first()
+            .filter { it.status == DownloadStatus.Done && it.track.id in wanted }
+            .map { it.track.id }
+        if (done.isNotEmpty()) removeTracks(done)
+    }
+
+    /** Size on disk of each finished download, in bytes. */
+    suspend fun sizes(): Map<String, Long> = withContext(Dispatchers.IO) {
+        val done = library.downloads().first().filter { it.status == DownloadStatus.Done }
+        done.associate { item ->
+            val id = item.track.id
+            val bytes = if (id.matches(Regex("[A-Za-z0-9_-]+"))) {
+                File(root, id).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            } else {
+                0L
+            }
+            id to bytes
+        }
+    }
 
     /** Removes several downloads at once: cancels the jobs, forgets the rows and deletes the files. */
     suspend fun removeTracks(trackIds: Collection<String>) {

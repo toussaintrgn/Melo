@@ -279,4 +279,20 @@
     <string name="theme_clear_cache_done">Fait</string>
     <string name="theme_auto_day_suffix">%1$d h</string>
     <string name="theme_no_options">Aucune option</string>
+    <string name="theme_import_link">Importer un lien</string>
+    <string name="theme_import_action">Importer</string>
+    <string name="theme_link_label">Lien du thème</string>
+    <string name="theme_paste">Coller</string>
+    <string name="theme_share_qr">Partager par QR code</string>
+    <string name="theme_qr_hint">Scanne ce code avec l\'app Appareil photo d\'un téléphone où Melo est installé.</string>
+    <string name="theme_qr_accessibility">QR code du thème %1$s</string>
+    <string name="theme_copy_link">Copier le lien</string>
+    <string name="theme_link_copied">Lien copié</string>
+    <string name="theme_share_link">Partager le lien</string>
+    <string name="theme_share_image">Partager l\'image</string>
+    <string name="theme_scan_hint">Tu peux aussi scanner le QR code avec l\'app Appareil photo.</string>
+    <string name="theme_gallery_suggest">Proposer un thème</string>
+    <string name="theme_gallery_suggest_note">Tu as créé un beau thème ? Partage son fichier et propose-le sur la page GitHub de Melo.</string>
+    <string name="theme_received_use">Ajouter et utiliser</string>
+    <string name="theme_received_add">Ajouter seulement</string>
 </resources>

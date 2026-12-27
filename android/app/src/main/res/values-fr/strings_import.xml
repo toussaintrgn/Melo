@@ -28,4 +28,13 @@
     <string name="import_sync_none">Déjà à jour</string>
     <string name="import_sync_failed">La synchronisation a échoué. Vérifie ta connexion.</string>
     <string name="import_sync">Synchroniser avec la source</string>
+    <string name="import_paste">Coller</string>
+    <string name="import_limits_title">Limites</string>
+    <string name="import_limits">Spotify et Apple Music : playlists et albums publics. Deezer et SoundCloud : playlists publiques. Les mix personnels de Spotify (Daily Mix, Découvertes de la semaine) ne sont pas accessibles.</string>
+    <string name="import_source_youtube">YouTube</string>
+    <string name="import_source_spotify">Spotify</string>
+    <string name="import_source_deezer">Deezer</string>
+    <string name="import_source_apple">Apple Music</string>
+    <string name="import_source_soundcloud">SoundCloud</string>
+    <string name="import_source_text">Liste de titres</string>
 </resources>

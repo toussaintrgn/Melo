@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_forget_matches">Oublier les correspondances d\'import</string>
+    <string name="settings_forget_matches_note">Efface les correspondances mémorisées pour les imports de playlists.</string>
+    <string name="settings_matches_cleared">Correspondances d\'import oubliées.</string>
+</resources>

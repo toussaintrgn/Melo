@@ -3,6 +3,8 @@ package org.francestudent.melo
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -58,6 +60,7 @@ import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 import org.francestudent.melo.playback.ShortcutRequest
 import org.francestudent.melo.ui.CatalogScreen
+import org.francestudent.melo.ui.CustomTheme
 import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.HomeScreen
 import org.francestudent.melo.ui.LibraryScreen
@@ -71,8 +74,11 @@ import org.francestudent.melo.ui.Navigator
 import org.francestudent.melo.ui.Onboarding
 import org.francestudent.melo.ui.Palette
 import org.francestudent.melo.ui.RadioScreen
+import org.francestudent.melo.ui.ReceivedThemeDialog
 import org.francestudent.melo.ui.SearchScreen
 import org.francestudent.melo.ui.SearchViewModel
+import org.francestudent.melo.ui.ThemeLinkResult
+import org.francestudent.melo.ui.ThemeSharing
 import org.francestudent.melo.ui.Type
 import org.francestudent.melo.ui.UpdateDialog
 import org.francestudent.melo.ui.glass
@@ -81,6 +87,9 @@ import org.francestudent.melo.ui.rememberNavigator
 class MainActivity : ComponentActivity() {
     /** Set by an app shortcut; consumed once by the Compose content. */
     private var pendingShortcut by mutableStateOf<ShortcutRequest?>(null)
+
+    /** Set by a `melo://theme` link; consumed once by the Compose content. */
+    private var pendingThemeLink by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,7 +100,12 @@ class MainActivity : ComponentActivity() {
         handleIntent(intent)
         setContent {
             MeloTheme {
-                MeloApp(pendingShortcut, onShortcutConsumed = { pendingShortcut = null })
+                MeloApp(
+                    pendingShortcut,
+                    onShortcutConsumed = { pendingShortcut = null },
+                    themeLink = pendingThemeLink,
+                    onThemeLinkConsumed = { pendingThemeLink = null },
+                )
             }
         }
     }
@@ -104,6 +118,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        val data = intent?.data
+        if (data != null && ThemeSharing.isThemeLink(data)) {
+            pendingThemeLink = data
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         val request = AppShortcuts.resolve(intent) ?: return
         pendingShortcut = request
         // The shortcut must not run again on a configuration change.
@@ -125,6 +145,8 @@ const val KEY_DISCLAIMER = "disclaimer.accepted"
 private fun MeloApp(
     shortcut: ShortcutRequest? = null,
     onShortcutConsumed: () -> Unit = {},
+    themeLink: Uri? = null,
+    onThemeLinkConsumed: () -> Unit = {},
     player: PlayerViewModel = viewModel(),
 ) {
     val state by player.state.collectAsStateWithLifecycle()
@@ -137,6 +159,7 @@ private fun MeloApp(
 
     val navigator = rememberNavigator(Tab.Home)
     val context = LocalContext.current
+    var receivedTheme by remember { mutableStateOf<CustomTheme?>(null) }
     val preferences = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var isOnboarded by rememberSaveable { mutableStateOf(preferences.getBoolean(KEY_DISCLAIMER, false)) }
 
@@ -171,6 +194,17 @@ private fun MeloApp(
         }
     }
 
+    // Theme link opened from a browser, a message or a QR code scanned by the camera app.
+    LaunchedEffect(themeLink, isOnboarded) {
+        val uri = themeLink ?: return@LaunchedEffect
+        if (!isOnboarded) return@LaunchedEffect
+        onThemeLinkConsumed()
+        when (val result = ThemeSharing.readLink(uri)) {
+            is ThemeLinkResult.Theme -> receivedTheme = result.theme
+            is ThemeLinkResult.Error -> Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
     if (!isOnboarded) {
         // The first launch stays on the onboarding until the user has seen it.
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -183,6 +217,7 @@ private fun MeloApp(
         return
     }
 
+    receivedTheme?.let { theme -> ReceivedThemeDialog(theme) { receivedTheme = null } }
     MainScreen(state, player, library, viewModel(), navigator = navigator, onOpenPlayer = { isPlayerOpen = true })
     AnimatedVisibility(showsPlayer, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
         val openPage = { route: Route ->

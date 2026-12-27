@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -88,13 +89,6 @@ fun RadioScreen(player: PlayerViewModel, directory: RadioDirectory = remember { 
     }
 
     LaunchedEffect(debouncedQuery, tag, country, reloads) {
-        if (debouncedQuery.isEmpty() && tag == null) {
-            stations = emptyList()
-            hasMore = false
-            hasFailed = false
-            isLoading = false
-            return@LaunchedEffect
-        }
         isLoading = true
         hasFailed = false
         try {
@@ -149,7 +143,7 @@ fun RadioScreen(player: PlayerViewModel, directory: RadioDirectory = remember { 
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp),
                 Arrangement.spacedBy(8.dp),
             ) {
-                for (genre in RadioGenre.all()) {
+                for (genre in RadioGenre.all(Appearance.skin)) {
                     val isSelected = tag == genre.tag
                     Chip(0, isSelected, { tag = if (isSelected) null else genre.tag }, title = genre.title)
                 }
@@ -184,76 +178,70 @@ fun RadioScreen(player: PlayerViewModel, directory: RadioDirectory = remember { 
             }
         }
 
-        if (showsFavorites) {
-            if (favorites.isNotEmpty()) {
-                item(key = "favorites_title") {
-                    SectionHeader(stringResource(R.string.my_stations), Modifier.padding(top = 16.dp, bottom = 6.dp))
-                }
-                items(favorites, key = { "fav:${it.id}" }) { station ->
-                    StationRow(station, isFavorite = true, playing = playing, onClick = { play(station) }) {
-                        radio.toggle(station)
-                    }
-                }
-            } else {
-                item(key = "empty_start") {
-                    Text(
-                        stringResource(R.string.radio_start),
-                        Modifier.padding(16.dp),
-                        Palette.textSecondary,
-                        style = Type.body(15.sp),
-                    )
+        if (showsFavorites && favorites.isNotEmpty()) {
+            item(key = "favorites_title") {
+                SectionHeader(stringResource(R.string.my_stations), Modifier.padding(top = 16.dp, bottom = 6.dp))
+            }
+            items(favorites, key = { "fav:${it.id}" }) { station ->
+                StationRow(station, isFavorite = true, playing = playing, onClick = { play(station) }) {
+                    radio.toggle(station)
                 }
             }
-        } else {
-            when {
-                isLoading -> item(key = "loading") {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
-                        CircularProgressIndicator(color = Palette.accent)
-                    }
+        }
+        item(key = "results_title") {
+            SectionHeader(
+                if (country.isEmpty()) stringResource(R.string.all_countries) else countryName(country),
+                Modifier.padding(top = 16.dp, bottom = 6.dp),
+            )
+        }
+        when {
+            isLoading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
+                    CircularProgressIndicator(color = Palette.accent)
                 }
-                hasFailed -> item(key = "failed") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(24.dp),
-                        Arrangement.spacedBy(12.dp),
-                        Alignment.CenterHorizontally,
-                    ) {
-                        MessageText(R.string.radio_failed)
-                        MeloButton(R.string.retry) { reloads++ }
-                    }
+            }
+            hasFailed -> item(key = "failed") {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    Arrangement.spacedBy(12.dp),
+                    Alignment.CenterHorizontally,
+                ) {
+                    MessageText(R.string.radio_failed)
+                    MeloButton(R.string.retry) { reloads++ }
                 }
-                stations.isEmpty() -> item(key = "empty") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(24.dp),
-                        Arrangement.spacedBy(12.dp),
-                        Alignment.CenterHorizontally,
-                    ) {
-                        MessageText(R.string.radio_empty)
-                        if (country.isNotEmpty()) {
-                            MeloButton(R.string.search_all_countries, primary = false) {
-                                country = ""
-                                radio.countryCode = ""
-                            }
+            }
+            stations.isEmpty() -> item(key = "empty") {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    Arrangement.spacedBy(12.dp),
+                    Alignment.CenterHorizontally,
+                ) {
+                    MessageText(R.string.radio_empty)
+                    if (country.isNotEmpty()) {
+                        MeloButton(R.string.search_all_countries, primary = false) {
+                            country = ""
+                            radio.countryCode = ""
                         }
                     }
                 }
-                else -> {
-                    items(stations, key = { it.id }) { station ->
-                        StationRow(
-                            station,
-                            isFavorite = radio.isFavorite(station.id),
-                            playing = playing,
-                            onClick = { play(station) },
-                        ) { radio.toggle(station) }
-                    }
-                    if (hasMore) item(key = "more") {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-                            MeloButton(
-                                R.string.more_stations,
-                                primary = false,
-                                enabled = !isLoadingMore,
-                                onClick = ::loadMore,
-                            )
-                        }
+            }
+            else -> {
+                items(stations, key = { it.id }) { station ->
+                    StationRow(
+                        station,
+                        isFavorite = radio.isFavorite(station.id),
+                        playing = playing,
+                        onClick = { play(station) },
+                    ) { radio.toggle(station) }
+                }
+                if (hasMore) item(key = "more") {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+                        MeloButton(
+                            R.string.more_stations,
+                            primary = false,
+                            enabled = !isLoadingMore,
+                            onClick = ::loadMore,
+                        )
                     }
                 }
             }
@@ -314,13 +302,41 @@ private fun StationRow(
     onToggleFavorite: () -> Unit,
 ) {
     val isCurrent = playing.track?.id == station.track.id
-    TrackRow(
-        station.track,
-        isCurrent,
-        onClick,
-        playing.isPlaying,
-        note = station.details.ifEmpty { station.countryName ?: stringResource(R.string.live) },
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
     ) {
+        Artwork(station.artworkUrl, 52.dp)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Text(
+                station.name,
+                color = if (isCurrent) Palette.accent else Palette.text,
+                style = Type.body(weight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (isCurrent && playing.hasFailed) {
+                Text(
+                    stringResource(R.string.radio_failed),
+                    color = Color(0xFFFF9800),
+                    style = Type.caption,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    station.details.ifEmpty { station.countryName ?: stringResource(R.string.live) },
+                    color = Palette.textSecondary,
+                    style = Type.caption,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         ActionIcon(
             if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
             if (isFavorite) R.string.remove_station else R.string.add_station,

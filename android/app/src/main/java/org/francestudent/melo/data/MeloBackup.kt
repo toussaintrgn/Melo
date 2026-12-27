@@ -24,6 +24,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.francestudent.melo.model.Track
+import org.francestudent.melo.widget.MeloWidgets
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -80,7 +81,13 @@ class MeloBackupManager(private val context: Context, private val library: Libra
             "followed_artists" to setOf("followedArtists", "checkedAt"),
             "library" to setOf("order"),
             "downloads" to setOf("wifiOnly"),
+            // Appearance keys all start with "appearance.": every one is kept.
+            "appearance" to emptySet(),
         )
+
+        /** Keeps the listed keys, and every "appearance.*" key in the appearance file. */
+        private fun keepSetting(file: String, key: String): Boolean =
+            key in SETTINGS[file].orEmpty() || (file == "appearance" && key.startsWith("appearance."))
 
         private fun File.writeTemporary(text: String) {
             val temporary = File(path + ".tmp")
@@ -154,14 +161,14 @@ class MeloBackupManager(private val context: Context, private val library: Libra
                 PlaylistBackup(
                     id = playlist.uuid,
                     name = playlist.name,
-                    sourceLink = null,
+                    sourceLink = playlist.sourceLink,
                     isPinned = playlist.isPinned,
                     createdAtMs = playlist.createdAt,
                     updatedAtMs = playlist.updatedAt,
                     entries = library.playlistItemsOnce(playlist.id).map { DatedTrack(it.track, it.addedAt) },
                     details = playlist.details,
                     folder = playlist.folder,
-                    autoDownload = false,
+                    autoDownload = playlist.autoDownload,
                     cover = playlist.coverPath?.let { path -> File(path).takeIf { it.exists() }?.readBytes() },
                 )
             },
@@ -278,14 +285,17 @@ class MeloBackupManager(private val context: Context, private val library: Libra
             summary = summary.copy(plays = summary.plays + 1)
         }
 
-        (root["settings"] as? JsonObject)?.let { applySettings(context, it) }
+        (root["settings"] as? JsonObject)?.let {
+            applySettings(context, it)
+            MeloWidgets.refreshTheme(context)
+        }
         return summary
     }
 
     private fun settingsSnapshot(context: Context): JsonObject = buildJsonObject {
-        for ((file, keys) in SETTINGS) {
+        for (file in SETTINGS.keys) {
             val preferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
-            val values = preferences.all.filterKeys { it in keys }
+            val values = preferences.all.filterKeys { keepSetting(file, it) }
             if (values.isEmpty()) continue
             put(file, buildJsonObject {
                 for ((key, value) in values) put(key, encodeValue(value))
@@ -303,12 +313,12 @@ class MeloBackupManager(private val context: Context, private val library: Libra
     }
 
     private fun applySettings(context: Context, settings: JsonObject) {
-        for ((file, keys) in SETTINGS) {
+        for (file in SETTINGS.keys) {
             val values = settings[file] as? JsonObject ?: continue
             val preferences: SharedPreferences = context.getSharedPreferences(file, Context.MODE_PRIVATE)
             val editor = preferences.edit()
             for ((key, encoded) in values) {
-                if (key !in keys) continue
+                if (!keepSetting(file, key)) continue
                 val value = encoded as? JsonObject ?: continue
                 val raw = value["v"] ?: continue
                 when (value["t"]?.jsonPrimitive?.contentOrNull) {

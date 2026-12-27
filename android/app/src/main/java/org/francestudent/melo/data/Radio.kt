@@ -21,6 +21,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.francestudent.melo.model.Track
+import org.francestudent.melo.ui.AppSkin
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -287,17 +288,36 @@ data class RadioGenre(val tag: String) {
         }
 
     companion object {
-        private val hardtekk = listOf("hardstyle", "techno")
-
         private val common = listOf(
             "pop", "rock", "hip hop", "electronic", "techno", "house", "hardstyle", "dance",
             "80s", "90s", "00s", "disco", "jazz", "soul", "metal", "reggae", "lofi", "ambient",
             "classical", "news",
         )
 
-        /** Genres that match the theme first (Hardtekk on Android), then the other genres. */
-        fun all(): List<RadioGenre> =
-            (hardtekk + common).distinct().map(::RadioGenre)
+        /** Genres that match the theme, like `RadioGenre.suggestions(for:)` on iOS. */
+        fun suggestions(skin: AppSkin): List<RadioGenre> {
+            val tags = when (skin) {
+                AppSkin.Vinyl -> listOf("soul", "jazz")
+                AppSkin.Poster -> listOf("rock", "punk")
+                AppSkin.Arcade -> listOf("synthwave", "electronic")
+                AppSkin.Aurora -> listOf("ambient", "chillout")
+                AppSkin.Hardtekk -> listOf("hardstyle", "techno")
+                AppSkin.WhiteGirl -> listOf("00s", "pop")
+                AppSkin.Disco -> listOf("disco", "funk")
+                AppSkin.Lofi -> listOf("lofi", "chillout")
+            }
+            return tags.map(::RadioGenre)
+        }
+
+        /** Suggestions of the theme first, then the other genres. */
+        fun all(skin: AppSkin): List<RadioGenre> {
+            val first = suggestions(skin)
+            val firstTags = first.map { it.tag }.toSet()
+            return first + common.filter { it !in firstTags }.map(::RadioGenre)
+        }
+
+        /** Default list (Hardtekk), kept for callers without a theme. */
+        fun all(): List<RadioGenre> = all(AppSkin.Hardtekk)
     }
 }
 

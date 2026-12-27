@@ -27,6 +27,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -111,9 +112,11 @@ fun PlaylistPage(
     val covers = playlist?.coverPath?.let { listOf(it) } ?: playlist?.artworkUrls.orEmpty()
     val tracks = items.map { it.track }
     val downloaded = library.downloadedIds()
+    val downloads by library.downloads.collectAsStateWithLifecycle()
     val syncState by library.syncState.collectAsStateWithLifecycle()
 
     var filter by rememberSaveable(id) { mutableStateOf("") }
+    var onlyDownloaded by rememberSaveable(id) { mutableStateOf(false) }
     var sortName by rememberSaveable(id) { mutableStateOf(PlaylistTools.SortOrder.Custom.name) }
     val sortOrder = runCatching { PlaylistTools.SortOrder.valueOf(sortName) }.getOrDefault(PlaylistTools.SortOrder.Custom)
     var isSelecting by rememberSaveable(id) { mutableStateOf(false) }
@@ -127,13 +130,13 @@ fun PlaylistPage(
     var notice by remember { mutableStateOf<String?>(null) }
     var picksPlaylist by remember { mutableStateOf(false) }
     var confirmsRemoval by remember { mutableStateOf(false) }
-    var confirmsRemoveDownloads by remember { mutableStateOf(false) }
     var isMenuOpen by remember { mutableStateOf(false) }
     var duplicateCount by remember(id) { mutableStateOf(0) }
 
-    val shown = remember(items, sortOrder, filter) {
+    val shown = remember(items, sortOrder, filter, onlyDownloaded, downloaded) {
         val rows = items.mapIndexed { index, item -> PlaylistTools.Row(index, item.track, item.addedAt) }
         PlaylistTools.arrange(rows, sortOrder, filter).mapIndexed { _, row -> items[row.index] }
+            .filter { !onlyDownloaded || it.track.id in downloaded }
     }
     val shownTracks = shown.map { it.track }
     val selectedTracks = items.filter { it.entryId in selected }.map { it.track }
@@ -225,24 +228,6 @@ fun PlaylistPage(
             isSelecting = false
         }
     }
-    if (confirmsRemoveDownloads) {
-        AlertDialog(
-            onDismissRequest = { confirmsRemoveDownloads = false },
-            title = { Text(stringResource(R.string.offline_remove_downloads_question)) },
-            text = { Text(stringResource(R.string.offline_remove_downloads_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmsRemoveDownloads = false
-                        scope.launch { context.graph.downloads.removePlaylistDownloads(id) }
-                    },
-                ) { Text(stringResource(R.string.offline_remove_downloads)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmsRemoveDownloads = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
-    }
     if (showsExport) {
         AlertDialog(
             onDismissRequest = { showsExport = false },
@@ -296,7 +281,7 @@ fun PlaylistPage(
                                     })
                                     if (playlist?.folder != null) add(MenuAction(R.string.folder) { showsFolders = true })
                                     add(MenuAction(R.string.select) { isSelecting = true })
-                                    if (sortOrder == PlaylistTools.SortOrder.Custom && filter.isBlank() && items.size > 1) {
+                                    if (sortOrder == PlaylistTools.SortOrder.Custom && filter.isBlank() && !onlyDownloaded && items.size > 1) {
                                         add(MenuAction(R.string.reorder) { isReordering = true })
                                     }
                                     if (duplicateCount > 0) {
@@ -309,9 +294,12 @@ fun PlaylistPage(
                                         val running = syncState is SyncState.Running && (syncState as SyncState.Running).playlistId == id
                                         add(MenuAction(R.string.import_sync) { if (!running) library.syncPlaylist(id) })
                                     }
-                                    if (tracks.any { it.id in downloaded }) {
-                                        add(MenuAction(R.string.offline_remove_downloads) { confirmsRemoveDownloads = true })
-                                    }
+                                    add(
+                                        MenuAction(
+                                            if (onlyDownloaded) R.string.offline_only_downloaded_active else R.string.only_downloaded,
+                                        ) { onlyDownloaded = !onlyDownloaded },
+                                    )
+                                    addAll(downloadListActions(tracks, downloads, library))
                                     add(MenuAction(R.string.add_to_queue) { player.addToQueue(tracks) })
                                     add(MenuAction(R.string.delete) { isDeleting = true })
                                 }
@@ -435,11 +423,30 @@ fun PlaylistPage(
                     )
                 } else if (shown.isEmpty()) {
                     Text(
-                        stringResource(R.string.no_match, filter),
+                        if (onlyDownloaded) stringResource(R.string.no_downloaded_show) else stringResource(R.string.no_match, filter),
                         Modifier.padding(16.dp),
                         Palette.textSecondary,
                         style = Type.body(15.sp),
                     )
+                }
+            }
+            val runningSync = (syncState as? SyncState.Running)?.takeIf { it.playlistId == id }
+            if (runningSync != null) {
+                item(key = "sync") {
+                    Column(
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().panel().padding(14.dp),
+                        Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(stringResource(R.string.import_sync_running, runningSync.name), style = Type.body(15.sp))
+                        if (runningSync.total > 0) {
+                            LinearProgressIndicator(
+                                progress = { runningSync.done.toFloat() / runningSync.total },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
             itemsIndexed(shown, key = { _, item -> item.entryId }) { index, item ->

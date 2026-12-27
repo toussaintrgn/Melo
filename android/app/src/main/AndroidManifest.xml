@@ -23,6 +23,12 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="melo" android:host="theme" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
@@ -183,6 +189,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_recents_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.NowPlayingLargeWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_now_playing_large_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_now_playing_large_info" />
         </receiver>
 
         <receiver

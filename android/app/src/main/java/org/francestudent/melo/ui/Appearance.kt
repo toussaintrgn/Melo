@@ -87,7 +87,7 @@ object Appearance {
     private var _dayStart by mutableIntStateOf(7)
     val dayStart get() = _dayStart
 
-    private var _nightStart by mutableIntStateOf(19)
+    private var _nightStart by mutableIntStateOf(20)
     val nightStart get() = _nightStart
 
     /** Dominant color of the current track's artwork (not persisted). */
@@ -115,6 +115,7 @@ object Appearance {
     private const val KEY_AUTO_NIGHT_SKIN = "appearance.autoTheme.nightSkin"
     private const val KEY_AUTO_DAY_START = "appearance.autoTheme.dayStart"
     private const val KEY_AUTO_NIGHT_START = "appearance.autoTheme.nightStart"
+    private const val KEY_AUTO_LAST = "autoTheme.lastApplied"
 
     private fun touch() {
         cachedLook = null
@@ -150,10 +151,18 @@ object Appearance {
         _daySkin = AppSkin.fromId(prefs.getString(KEY_AUTO_DAY_SKIN, null)) ?: AppSkin.Vinyl
         _nightSkin = AppSkin.fromId(prefs.getString(KEY_AUTO_NIGHT_SKIN, null)) ?: AppSkin.Arcade
         _dayStart = prefs.getInt(KEY_AUTO_DAY_START, 7)
-        _nightStart = prefs.getInt(KEY_AUTO_NIGHT_START, 19)
+        _nightStart = prefs.getInt(KEY_AUTO_NIGHT_START, 20)
         initialized = true
         touch()
         applyAutoTheme(app)
+    }
+
+    /** Reads the preferences again after a backup restore and applies the restored theme. */
+    fun reload(context: Context) {
+        initialized = false
+        previewTheme = null
+        init(context.applicationContext)
+        if (iconFollowsTheme) syncIcon()
     }
 
     /** Light or dark mode currently applied. */
@@ -349,6 +358,7 @@ object Appearance {
         _autoThemeEnabled = value
         preferences?.edit { putBoolean(KEY_AUTO_ENABLED, value) }
         touch()
+        if (value) appContext?.let { applyAutoTheme(it) }
     }
 
     fun setDaySkin(value: AppSkin) {
@@ -395,18 +405,24 @@ object Appearance {
         syncIcon()
     }
 
-    /** Applies the day or night theme when automatic change is on. */
+    /**
+     * Applies the day or night theme when automatic change is on. A theme chosen by hand
+     * stays until the next change of period or skin, as on iOS (`AutoTheme`).
+     */
     fun applyAutoTheme(context: Context, nowMs: Long = System.currentTimeMillis()) {
-        if (!autoThemeEnabled || previewTheme != null) return
+        val prefs = preferences ?: context.applicationContext.getSharedPreferences("appearance", Context.MODE_PRIVATE).also { preferences = it }
+        if (!autoThemeEnabled) {
+            prefs.edit { remove(KEY_AUTO_LAST) }
+            return
+        }
+        if (previewTheme != null) return
         val hour = Calendar.getInstance().apply { timeInMillis = nowMs }.get(Calendar.HOUR_OF_DAY)
         val night = isNightHour(hour, dayStart, nightStart)
         val target = if (night) nightSkin else daySkin
-        if (customTheme != null || skin != target) {
-            val current = this.skin
-            // Same target already in use: nothing to redo.
-            if (customTheme == null && current == target) return
-            apply(target)
-        }
+        val change = "${if (night) "night" else "day"}:${target.id}"
+        if (prefs.getString(KEY_AUTO_LAST, null) == change) return
+        prefs.edit { putString(KEY_AUTO_LAST, change) }
+        if (customTheme != null || skin != target) apply(target)
     }
 
     // MARK: - App icon

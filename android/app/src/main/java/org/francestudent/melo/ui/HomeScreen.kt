@@ -224,16 +224,19 @@ fun HomeScreen(
             }
             if (newArtists.isNotEmpty()) item(key = "discover_artists") {
                 Shelf(stringResource(R.string.artists_to_discover)) {
-                    newArtists.forEachIndexed { index, track ->
-                        PickCard(
-                            title = track.title,
-                            subtitle = track.artistName,
-                            onClick = { player.play(newArtists, index) },
-                            blocks = listOf(
-                                R.string.do_not_recommend to { graph.blocklist.block(track) },
-                                R.string.do_not_recommend_artist to { graph.blocklist.blockArtist(track) },
-                            ),
-                        ) { size -> Artwork(track.artworkUrl, size) }
+                    newArtists.forEach { track ->
+                        val artistName = HomeContent.mainArtist(track.artistName)
+                        if (artistName.isNotEmpty()) {
+                            PickCard(
+                                title = artistName,
+                                subtitle = stringResource(R.string.artist),
+                                isRound = true,
+                                onClick = { openPage?.invoke(ArtistRoute(track.artistId, artistName)) },
+                                blocks = listOf(
+                                    R.string.do_not_recommend_artist to { graph.blocklist.blockArtist(track) },
+                                ),
+                            ) { size -> Artwork(track.artworkUrl, size) }
+                        }
                     }
                 }
             }

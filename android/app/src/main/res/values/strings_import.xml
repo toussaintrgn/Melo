@@ -28,4 +28,13 @@
     <string name="import_sync_none">Already up to date</string>
     <string name="import_sync_failed">Synchronisation failed. Check your connection.</string>
     <string name="import_sync">Synchronise with the source</string>
+    <string name="import_paste">Paste</string>
+    <string name="import_limits_title">Limits</string>
+    <string name="import_limits">Spotify and Apple Music: public playlists and albums. Deezer and SoundCloud: public playlists. Spotify personal mixes (Daily Mix, Discover Weekly) cannot be read.</string>
+    <string name="import_source_youtube">YouTube</string>
+    <string name="import_source_spotify">Spotify</string>
+    <string name="import_source_deezer">Deezer</string>
+    <string name="import_source_apple">Apple Music</string>
+    <string name="import_source_soundcloud">SoundCloud</string>
+    <string name="import_source_text">Track list</string>
 </resources>

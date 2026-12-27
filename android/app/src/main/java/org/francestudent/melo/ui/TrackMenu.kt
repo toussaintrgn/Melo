@@ -29,6 +29,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
+import org.francestudent.melo.data.DownloadItem
+import org.francestudent.melo.data.DownloadStatus
 import org.francestudent.melo.data.RadioID
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.AlbumRoute
@@ -73,7 +75,7 @@ fun TrackMenu(
             } else {
                 favorites.any { it.id == track.id }
             }
-            val isDownloaded = downloads.any { it.track.id == track.id }
+            val download = downloads.firstOrNull { it.track.id == track.id }
             val actions = buildList {
                 // A station has no similar tracks, a local file is not on YouTube.
                 if (track.isDownloadable) add(MenuAction(R.string.start_radio) { player.startRadio(track) })
@@ -88,10 +90,11 @@ fun TrackMenu(
                 if (track.shareUrl != null) add(MenuAction(R.string.share_track) { context.share(track) })
                 if (track.isDownloadable) {
                     add(
-                        if (isDownloaded) {
-                            MenuAction(R.string.remove_download) { library.removeDownload(track.id) }
-                        } else {
-                            MenuAction(R.string.download) { library.download(listOf(track)) }
+                        when (download?.status) {
+                            DownloadStatus.Done -> MenuAction(R.string.remove_download) { library.removeDownload(track.id) }
+                            DownloadStatus.Pending -> MenuAction(R.string.offline_cancel_download) { library.cancelDownload(track.id) }
+                            DownloadStatus.Failed -> MenuAction(R.string.offline_retry_download) { library.download(listOf(track)) }
+                            null -> MenuAction(R.string.download) { library.download(listOf(track)) }
                         },
                     )
                 }
@@ -119,6 +122,36 @@ fun TrackMenu(
         }
     }
     if (picksPlaylist) PlaylistPicker(listOf(track), library, onClose = { picksPlaylist = false })
+}
+
+/**
+ * Download actions of a whole list (playlist, liked songs), like the iOS `DownloadListButtons`:
+ * download the missing tracks, cancel the ones in progress and remove the finished ones.
+ */
+fun downloadListActions(tracks: List<Track>, downloads: List<DownloadItem>, library: LibraryViewModel): List<MenuAction> {
+    val downloadable = tracks.filter { it.isDownloadable }.distinctBy { it.id }
+    if (downloadable.isEmpty()) return emptyList()
+    val states = downloads.associate { it.track.id to it.status }
+    val downloadedCount = downloadable.count { states[it.id] == DownloadStatus.Done }
+    val inProgress = downloadable.count { states[it.id] == DownloadStatus.Pending }
+    val missing = downloadable.size - downloadedCount - inProgress
+    return buildList {
+        if (missing > 0) {
+            if (missing == downloadable.size) {
+                add(MenuAction(R.string.download_all) { library.download(downloadable) })
+            } else {
+                add(MenuAction(R.string.offline_download_rest, listOf(missing)) { library.download(downloadable) })
+            }
+        }
+        if (inProgress > 0) {
+            val pending = downloadable.filter { states[it.id] == DownloadStatus.Pending }.map { it.id }
+            add(MenuAction(R.string.offline_cancel_downloads, listOf(inProgress)) { library.cancelDownloads(pending) })
+        }
+        if (downloadedCount > 0) {
+            val done = downloadable.filter { states[it.id] == DownloadStatus.Done }.map { it.id }
+            add(MenuAction(R.string.offline_remove_downloads) { library.removeDownloaded(done) })
+        }
+    }
 }
 
 private fun pageActions(track: Track, open: ((Route) -> Unit)?): List<MenuAction> {

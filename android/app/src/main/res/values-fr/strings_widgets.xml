@@ -2,6 +2,8 @@
 <resources>
     <string name="widget_now_playing_name">En lecture</string>
     <string name="widget_now_playing_description">Le titre en cours, sa pochette et les commandes de lecture.</string>
+    <string name="widget_now_playing_large_name">En lecture (grand)</string>
+    <string name="widget_now_playing_large_description">Le titre en cours, les commandes et tes trois derniers titres.</string>
     <string name="widget_recents_name">Écoutés récemment</string>
     <string name="widget_recents_description">Relance un de tes derniers titres d\'un toucher.</string>
     <string name="widget_status_playing">En lecture</string>

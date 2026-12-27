@@ -228,6 +228,7 @@ class PlaybackService : MediaSessionService() {
      * Also starts the overlap of the next track when the setting is on.
      */
     private suspend fun volumeLoop(player: ExoPlayer) {
+        var widgetTick = 0
         while (true) {
             delay(100)
             if (player.mediaItemCount == 0 || player.currentMediaItem == null) {
@@ -240,6 +241,12 @@ class PlaybackService : MediaSessionService() {
             val durationSeconds = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000.0 }
             val time = player.currentPosition / 1000.0
             trackListening(player, track, time, durationSeconds)
+            // Keeps the progress bar of the widget moving while playing (about once a second).
+            if (player.isPlaying && ++widgetTick >= 10) {
+                widgetTick = 0
+                val durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+                MeloWidgets.updateNowPlaying(this, track, true, player.currentPosition.coerceAtLeast(0L), durationMs)
+            }
             val boosted = graph.sound.setup.value.booster.isActive
             val loudness = if (isLive || track.isLocal) {
                 null

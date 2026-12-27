@@ -95,6 +95,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var syncJob: Job? = null
     private val orderPreferences = application.getSharedPreferences("library", Application.MODE_PRIVATE)
 
+    init {
+        // Playlists with automatic download on catch up with the songs added while the app was closed.
+        viewModelScope.launch { runCatching { graph.downloads.syncAllAutoDownloads() } }
+    }
+
     val favorites = library.favorites().asState()
     val favoritesWithDate = library.favoritesWithDate().asState()
     val playlists = library.playlists().asState()
@@ -255,9 +260,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeDownload(trackId: String) = launch { graph.downloads.remove(trackId) }
 
-    fun removeDownloads(trackIds: List<String>) = launch {
-        for (id in trackIds) graph.downloads.remove(id)
-    }
+    fun removeDownloads(trackIds: List<String>) = launch { graph.downloads.removeTracks(trackIds) }
+
+    fun cancelDownload(trackId: String) = launch { graph.downloads.cancelDownloads(listOf(trackId)) }
+
+    fun cancelDownloads(trackIds: List<String>) = launch { graph.downloads.cancelDownloads(trackIds) }
+
+    fun removeDownloaded(trackIds: List<String>) = launch { graph.downloads.removeDownloaded(trackIds) }
+
+    suspend fun downloadSizes(): Map<String, Long> = withContext(Dispatchers.IO) { graph.downloads.sizes() }
 
     suspend fun offlineSize(): Long = withContext(Dispatchers.IO) { graph.offlineFiles.sizeInBytes() }
 

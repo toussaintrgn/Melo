@@ -177,30 +177,6 @@ object ThemeJson {
     }
 }
 
-/** File sharing and import of custom themes. */
-object ThemeSharing {
-    /** New identifier: importing never replaces a theme. */
-    @Throws(ThemeReadException::class)
-    fun theme(text: String): CustomTheme = ThemeJson.parseEnvelope(text).copy(id = UUID.randomUUID().toString())
-
-    /** Theme from the gallery: unreadable colors are corrected, whoever made the theme. */
-    @Throws(ThemeReadException::class)
-    fun galleryTheme(text: String): CustomTheme = theme(text).let { it.copy(colors = CustomColors.madeReadable(it.colors)) }
-
-    fun fileName(theme: CustomTheme): String {
-        val safe = theme.name.map { if (it.isLetterOrDigit()) it else '-' }.joinToString("")
-        return "Theme-${safe.ifEmpty { "Melo" }}.json"
-    }
-
-    /** Writes the theme in [directory] for the share sheet. */
-    fun writeFile(directory: File, theme: CustomTheme): File {
-        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create folder")
-        val file = File(directory, fileName(theme))
-        file.writeText(ThemeJson.encodeEnvelope(theme))
-        return file
-    }
-}
-
 /** Themes of the `themes` folder of the GitHub repository. */
 object ThemeGallery {
     const val BASE = "https://raw.githubusercontent.com/toussaintrgn/Melo/main/themes"

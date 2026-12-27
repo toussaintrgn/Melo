@@ -39,10 +39,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.R
 import org.francestudent.melo.data.ListenBrainzStore
+import org.francestudent.melo.data.MatchCache
 import org.francestudent.melo.data.MeloBackupManager
 import org.francestudent.melo.graph
 import org.francestudent.melo.playback.PlayerViewModel
 import java.io.File
+import java.text.DecimalFormat
 import java.io.IOException
 import kotlin.math.roundToInt
 
@@ -79,6 +81,8 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                 } else {
                     try {
                         val summary = library.restoreBackup(text)
+                        Appearance.reload(context)
+                        graph.downloads.syncAllAutoDownloads()
                         notice = context.getString(
                             R.string.restore_done,
                             summary.playlists,
@@ -189,6 +193,9 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                         graph.playback.update { it.copy(showsVideoClips = value) }
                     }
                     NoteText(stringResource(R.string.clips_note))
+                    if (player != null) {
+                        SpeedSetting(player)
+                    }
                 }
             }
             item(key = "data") {
@@ -219,10 +226,49 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                     ) {
                         graph.blocklist.clear()
                     }
+                    MeloButton(
+                        R.string.settings_forget_matches,
+                        Modifier.fillMaxWidth(),
+                        R.drawable.ic_close,
+                        primary = false,
+                        enabled = !isWorking,
+                    ) {
+                        scope.launch {
+                            withContext(Dispatchers.IO) { MatchCache.forContext(context).clear() }
+                            notice = context.getString(R.string.settings_matches_cleared)
+                        }
+                    }
+                    NoteText(stringResource(R.string.settings_forget_matches_note))
                     SettingLink(stringResource(R.string.theme_about)) { page = "about" }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpeedSetting(player: PlayerViewModel) {
+    val state by player.state.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.playback_speed), Modifier.weight(1f), style = Type.body(16.sp))
+            Text(
+                "×" + DecimalFormat("0.##").format(state.speed),
+                color = Palette.accent,
+                style = Type.label(15.sp, FontWeight.SemiBold),
+            )
+        }
+        Slider(
+            value = state.speed,
+            onValueChange = { value -> player.setSpeed((value * 20).roundToInt() / 20f) },
+            valueRange = 0.5f..2f,
+            steps = 29,
+            colors = SliderDefaults.colors(
+                thumbColor = Palette.accent,
+                activeTrackColor = Palette.accent,
+                inactiveTrackColor = Palette.outline,
+            ),
+        )
     }
 }
 

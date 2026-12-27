@@ -28,6 +28,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.R
 import org.francestudent.melo.playback.PlayerViewModel
@@ -144,7 +145,12 @@ fun MeloTheme(content: @Composable () -> Unit) {
     Appearance.init(context)
     val systemDark = isSystemInDarkTheme()
     LaunchedEffect(systemDark) { Appearance.setSystemDark(systemDark) }
-    LaunchedEffect(Unit) { Appearance.applyAutoTheme(context) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            Appearance.applyAutoTheme(context)
+            delay(60_000L)
+        }
+    }
     ArtworkAccentEffect()
     val dark = Appearance.isDark
     val scheme = meloColorScheme(dark)
