@@ -2,6 +2,8 @@ package org.francestudent.melo.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.core.content.edit
@@ -16,11 +18,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
@@ -30,10 +35,19 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.MainActivity
+import org.francestudent.melo.R
+import org.francestudent.melo.data.RadioDirectory
+import org.francestudent.melo.data.RadioID
+import org.francestudent.melo.data.RadioRegistry
 import org.francestudent.melo.data.StreamUnavailableException
 import org.francestudent.melo.graph
+import org.francestudent.melo.model.LOCAL_PREFIX
+import java.io.IOException
+import kotlin.math.abs
+import kotlin.math.max
 
 /** Owns the player: playback goes on when the app is in the background or the screen is off. */
 @OptIn(UnstableApi::class)
@@ -42,30 +56,18 @@ class PlaybackService : MediaSessionService() {
     private val scope = MainScope()
     private var session: MediaSession? = null
 
+    /** Second player for the end of the previous track, during an overlap. */
+    private var outgoing: ExoPlayer? = null
+    private var outgoingJob: Job? = null
+
+    @Volatile private var favoriteIds: Set<String> = emptySet()
+    @Volatile private var radioFavorites: Set<String> = emptySet()
+    private var shownLike: Pair<String, Boolean>? = null
+    private var customLayout: List<CommandButton> = emptyList()
+
     override fun onCreate() {
         super.onCreate()
-        val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
-            val trackId = spec.uri.takeIf { it.scheme == TRACK_SCHEME }?.lastPathSegment
-            if (trackId == null) {
-                spec
-            } else {
-                val offline = graph.offlineFiles.playlist(trackId)
-                spec.withUri(offline?.toUri() ?: resolver.resolve(trackId).toUri())
-            }
-        }
-        val mediaSources = HlsMediaSource.Factory(dataSource).setLoadErrorHandlingPolicy(NoUselessRetry())
-        val player = ExoPlayer.Builder(this, SoundRenderersFactory(this, graph.sound, graph.soundLevels))
-            .setMediaSourceFactory(mediaSources)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                    .build(),
-                /* handleAudioFocus = */ true,
-            )
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
+        val player = buildPlayer()
         player.setShuffleOrder(MeloShuffleOrder(emptyList()) { player.currentMediaItemIndex })
         player.addListener(PlayerEvents(player))
         graph.queueEditor = QueueEditor(player)
@@ -81,6 +83,10 @@ class PlaybackService : MediaSessionService() {
             keepQueueSaved(player)
         }
         scope.launch { applySleepTimer(player) }
+        scope.launch { volumeLoop(player) }
+        scope.launch { graph.library.favorites().collect { favoriteIds = it.map { track -> track.id }.toSet() } }
+        scope.launch { graph.radio.favorites.collect { radioFavorites = it.map { station -> station.id }.toSet() } }
+        scope.launch { updateLikeButton(player) }
 
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
@@ -92,6 +98,55 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    /** One source factory: HLS for YouTube (mime type set on the item), plain streams for the rest. */
+    private fun mediaSourceFactory() = DefaultMediaSourceFactory(dataSourceFactory())
+        .setLoadErrorHandlingPolicy(NoUselessRetry())
+
+    private fun dataSourceFactory() = ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+        resolveSpec(spec)
+    }
+
+    private fun resolveSpec(spec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec {
+        val trackId = spec.uri.takeIf { it.scheme == TRACK_SCHEME }?.lastPathSegment ?: return spec
+        return when {
+            RadioID.isRadio(trackId) -> {
+                val stationId = RadioID.unwrap(trackId)
+                val station = RadioRegistry.station(stationId) ?: runBlocking {
+                    runCatching { RadioDirectory().station(stationId) }.getOrNull()
+                } ?: throw IOException("Station not found")
+                spec.withUri(station.streamUrl.toUri())
+            }
+            trackId.startsWith(LOCAL_PREFIX) ->
+                graph.localMusic.file(trackId)?.let { spec.withUri(Uri.fromFile(it)) } ?: spec
+            else -> {
+                val offline = graph.offlineFiles.playlist(trackId)
+                spec.withUri(offline?.toUri() ?: resolver.resolve(trackId).toUri())
+            }
+        }
+    }
+
+    private fun audioAttributes() = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
+    private fun buildPlayer(): ExoPlayer {
+        val player = ExoPlayer.Builder(this, SoundRenderersFactory(this, graph.sound, graph.soundLevels))
+            .setMediaSourceFactory(mediaSourceFactory())
+            .setAudioAttributes(audioAttributes(), /* handleAudioFocus = */ true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        return player
+    }
+
+    /** Player of the previous track while it fades out under the next one. No effects needed. */
+    private fun buildOutgoing(): ExoPlayer = ExoPlayer.Builder(this)
+        .setMediaSourceFactory(mediaSourceFactory())
+        .setAudioAttributes(audioAttributes(), /* handleAudioFocus = */ false)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
+        .build()
 
     /** Puts the last queue back, paused. Nothing is loaded until the user presses play. */
     private suspend fun restoreQueue(player: ExoPlayer) {
@@ -150,21 +205,133 @@ class PlaybackService : MediaSessionService() {
     }
 
     private suspend fun applySleepTimer(player: ExoPlayer): Unit = graph.sleepTimer.collectLatest { timer ->
-        player.volume = 1f
         player.pauseAtEndOfMediaItems = timer != null && timer.minutes == null
         if (timer?.minutes == null) return@collectLatest
         while (true) {
             val now = SystemClock.elapsedRealtime()
             val left = timer.remainingMs(now) ?: break
             if (left == 0L) break
-            player.volume = timer.fadeFactor(now)
             delay(if (left > SleepTimer.FADE_MS) left - SleepTimer.FADE_MS else FADE_STEP_MS)
         }
         player.pause()
         graph.sleepTimer.value = null
     }
 
+    /**
+     * Volume = normalisation gain × fade factor × end of the sleep timer, updated 10 times a second.
+     * Also starts the overlap of the next track when the setting is on.
+     */
+    private suspend fun volumeLoop(player: ExoPlayer) {
+        while (true) {
+            delay(100)
+            if (player.mediaItemCount == 0 || player.currentMediaItem == null) {
+                if (outgoing != null) stopOutgoing()
+                continue
+            }
+            val prefs = graph.playback.state.value
+            val track = player.currentMediaItem!!.toTrack()
+            val isLive = track.isLive
+            val durationSeconds = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000.0 }
+            val time = player.currentPosition / 1000.0
+            val boosted = graph.sound.setup.value.booster.isActive
+            val loudness = if (isLive || track.isLocal) {
+                null
+            } else {
+                graph.offlineFiles.loudness(track.id) ?: resolver.loudness(track.id)
+            }
+            // The booster replaces the normalisation, which would cancel its effect.
+            val gain = if (prefs.normalizeVolume && !boosted) PlaybackSettings.normalizationGain(loudness) else 1f
+            val fade = if (isLive) 1f else PlaybackSettings.fadeFactor(time, durationSeconds, prefs.fadeDuration.toDouble())
+            val sleep = graph.sleepTimer.value?.fadeFactor(SystemClock.elapsedRealtime()) ?: 1f
+            val target = (gain * fade * sleep).coerceIn(0f, 1f)
+            if (abs(player.volume - target) > 0.004f) player.volume = target
+
+            if (!prefs.overlapsTracks || prefs.fadeDuration <= 0f || outgoing != null || isLive || durationSeconds == null) continue
+            if (!player.isPlaying) continue
+            // The sleep timer "end of track" keeps the normal change of track.
+            if (graph.sleepTimer.value?.minutes == null && graph.sleepTimer.value != null) continue
+            if (!PlaybackSettings.isInOverlap(time, durationSeconds, prefs.fadeDuration.toDouble())) continue
+            val nextIndex = player.currentTimeline.getNextWindowIndex(
+                player.currentMediaItemIndex, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled,
+            )
+            if (nextIndex == C.INDEX_UNSET) continue
+            val nextId = player.getMediaItemAt(nextIndex).mediaId
+            if (nextId == track.id || RadioID.isRadio(nextId)) continue
+            startOverlap(player, durationSeconds - time)
+        }
+    }
+
+    /** Starts the next track over the end of this one: the old track finishes on a second player. */
+    private fun startOverlap(player: ExoPlayer, remainingSeconds: Double) {
+        val current = player.currentMediaItem ?: return
+        val uri = current.localConfiguration?.uri ?: "$TRACK_SCHEME://track/${current.mediaId}".toUri()
+        val startVolume = player.volume
+        val previous = buildOutgoing()
+        outgoing = previous
+        previous.setMediaItem(current.buildUpon().setUri(uri).build())
+        previous.seekTo(player.currentPosition)
+        previous.volume = startVolume
+        previous.prepare()
+        previous.playWhenReady = true
+        val seconds = remainingSeconds.coerceAtLeast(0.2)
+        outgoingJob = scope.launch {
+            try {
+                val steps = max((seconds / 0.1).toInt(), 1)
+                for (step in 1..steps) {
+                    delay(100)
+                    previous.volume = (startVolume * (1f - step.toFloat() / steps)).coerceIn(0f, 1f)
+                }
+                previous.pause()
+            } finally {
+                if (outgoing === previous) {
+                    outgoing = null
+                    outgoingJob = null
+                }
+                runCatching { previous.release() }
+            }
+        }
+        // The main player goes on with the next track; its volume rises from zero in volumeLoop.
+        player.volume = 0f
+        player.seekToNextMediaItem()
+        player.prepare()
+        player.play()
+    }
+
+    private fun stopOutgoing() {
+        outgoingJob?.cancel()
+        outgoingJob = null
+        outgoing?.let { runCatching { it.release() } }
+        outgoing = null
+    }
+
+    /** Heart button on the lock screen and in the notification: likes the song, or the station. */
+    private suspend fun updateLikeButton(player: ExoPlayer) {
+        while (true) {
+            delay(300)
+            val track = player.currentMediaItem?.toTrack()
+            if (track == null) {
+                if (shownLike != null) {
+                    shownLike = null
+                    customLayout = emptyList()
+                    session?.setCustomLayout(emptyList())
+                }
+                continue
+            }
+            val liked = if (track.isLive) RadioID.unwrap(track.id) in radioFavorites else track.id in favoriteIds
+            if (shownLike == (track.id to liked)) continue
+            shownLike = track.id to liked
+            val button = CommandButton.Builder()
+                .setDisplayName(if (liked) getString(R.string.unlike) else getString(R.string.like))
+                .setIconResId(if (liked) R.drawable.ic_heart else R.drawable.ic_heart_outline)
+                .setSessionCommand(SessionCommand(ACTION_LIKE, Bundle.EMPTY))
+                .build()
+            customLayout = listOf(button)
+            session?.setCustomLayout(customLayout)
+        }
+    }
+
     override fun onDestroy() {
+        stopOutgoing()
         graph.queueEditor = null
         graph.sleepTimer.value = null
         session?.run {
@@ -187,10 +354,10 @@ class PlaybackService : MediaSessionService() {
             if (player.isPlaying) logPlay()
         }
 
-/** Adds the track to the history once it is really heard, and only once per playback. */
+        /** Adds the track to the history once it is really heard, and only once per playback. */
         private fun logPlay() {
             val track = player.currentMediaItem?.toTrack() ?: return
-            if (isLogged) return
+            if (track.isLive || isLogged) return
             isLogged = true
             scope.launch { graph.library.recordPlay(track) }
         }
@@ -203,7 +370,10 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) return
+            if (!isPlaying) {
+                stopOutgoing()
+                return
+            }
             retriedTrack = null
             logPlay()
             failuresInARow = 0
@@ -224,25 +394,44 @@ class PlaybackService : MediaSessionService() {
 
         override fun onPlayerError(error: PlaybackException) {
             val trackId = player.currentMediaItem?.mediaId ?: return
-            resolver.invalidate(trackId)
+            val isStream = !RadioID.isRadio(trackId) && !trackId.startsWith(LOCAL_PREFIX)
+            if (isStream) resolver.invalidate(trackId)
             val unavailable = error.isStreamUnavailable()
             if (!unavailable && retriedTrack != trackId) {
                 // Probably an expired URL: try once more with a new one.
                 retriedTrack = trackId
                 player.prepare()
-            } else if (unavailable && player.hasNextMediaItem() && ++failuresInARow <= MAX_SKIPS) {
+            } else if ((unavailable || RadioID.isRadio(trackId)) && player.hasNextMediaItem() && ++failuresInARow <= MAX_SKIPS) {
                 player.seekToNextMediaItem()
                 player.prepare()
             }
         }
     }
 
-    private class SessionCallback : MediaSession.Callback {
+    private inner class SessionCallback : MediaSession.Callback {
         override fun onAddMediaItems(
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: List<MediaItem>,
         ): ListenableFuture<List<MediaItem>> = Futures.immediateFuture(mediaItems.map { it.withStreamUri() })
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction == ACTION_LIKE) {
+                val track = session.player.currentMediaItem?.toTrack()
+                if (track != null) {
+                    scope.launch {
+                        if (track.isLive) graph.radio.toggle(track) else graph.library.toggleFavorite(track)
+                    }
+                }
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            return super.onCustomCommand(session, controller, customCommand, args)
+        }
     }
 
     /** Asking again will not make a blocked track available. */
@@ -252,6 +441,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     private companion object {
+        const val ACTION_LIKE = "org.francestudent.melo.LIKE"
         const val MAX_SKIPS = 3
         const val KEY_SPEED = "speed"
         const val SAVE_DELAY_MS = 300L

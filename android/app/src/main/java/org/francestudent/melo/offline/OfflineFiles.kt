@@ -22,6 +22,13 @@ class OfflineFiles(
     /** Local playlist of a fully downloaded track. */
     fun playlist(trackId: String): File? = File(folder(trackId), PLAYLIST).takeIf { it.exists() }
 
+    /** YouTube's loudness of the downloaded track, kept to normalise the volume offline. */
+    fun loudness(trackId: String): Double? = try {
+        File(folder(trackId), LOUDNESS).takeIf { it.exists() }?.readText()?.trim()?.toDoubleOrNull()
+    } catch (_: IOException) {
+        null
+    }
+
     fun lyrics(trackId: String): LyricsRecord? = try {
         File(folder(trackId), LYRICS).takeIf { it.exists() }?.let { LyricsRecord.from(parseJson(it.readText())) }
     } catch (_: IOException) {
@@ -58,6 +65,7 @@ class OfflineFiles(
             }
             // Written last: its presence means that the download is complete.
             writeWhole(File(folder, PLAYLIST)) { it.writeText(local) }
+            resolver.loudness(trackId)?.let { db -> writeWhole(File(folder, LOUDNESS)) { it.writeText(db.toString()) } }
         } catch (error: IOException) {
             resolver.invalidate(trackId)
             throw error
@@ -87,6 +95,7 @@ class OfflineFiles(
     companion object {
         private const val PLAYLIST = "index.m3u8"
         private const val LYRICS = "lyrics.json"
+        private const val LOUDNESS = "loudness.txt"
         private val unsupportedTags = listOf("#EXT-X-MAP", "#EXT-X-KEY", "#EXT-X-BYTERANGE")
 
         private fun segmentName(index: Int) = "$index.aac"

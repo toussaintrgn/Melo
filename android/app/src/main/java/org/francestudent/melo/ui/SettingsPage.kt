@@ -1,0 +1,217 @@
+package org.francestudent.melo.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.francestudent.melo.R
+import org.francestudent.melo.data.MeloBackupManager
+import org.francestudent.melo.graph
+import java.io.File
+import java.io.IOException
+import kotlin.math.roundToInt
+
+/** Playback settings (normalisation, fades, clips) and data (backup, restore, hidden recommendations). */
+@Composable
+fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val scope = rememberCoroutineScope()
+    val prefs by graph.playback.state.collectAsStateWithLifecycle()
+    val blockedTracks by graph.blocklist.trackIDs.collectAsStateWithLifecycle()
+    val blockedArtists by graph.blocklist.artists.collectAsStateWithLifecycle()
+    var notice by remember { mutableStateOf<String?>(null) }
+    var isWorking by remember { mutableStateOf(false) }
+
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            isWorking = true
+            scope.launch {
+                val text = withContext(Dispatchers.IO) {
+                    try {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    } catch (_: IOException) {
+                        null
+                    } catch (_: SecurityException) {
+                        null
+                    }
+                }
+                if (text == null) {
+                    notice = context.getString(R.string.restore_failed, "")
+                } else {
+                    try {
+                        val summary = library.restoreBackup(text)
+                        notice = context.getString(
+                            R.string.restore_done,
+                            summary.playlists,
+                            summary.favorites,
+                            summary.plays,
+                        )
+                    } catch (error: Exception) {
+                        notice = context.getString(R.string.restore_failed, error.message ?: error.javaClass.simpleName)
+                    }
+                }
+                isWorking = false
+            }
+        }
+    }
+
+    fun createBackup() {
+        isWorking = true
+        scope.launch {
+            try {
+                val now = System.currentTimeMillis()
+                val text = library.createBackup(now)
+                val file = withContext(Dispatchers.IO) {
+                    val directory = File(context.cacheDir, "shared").apply { mkdirs() }
+                    val target = File(directory, MeloBackupManager.fileName(now))
+                    target.writeText(text)
+                    target
+                }
+                context.shareFile(file, "application/json")
+            } catch (error: Exception) {
+                notice = context.getString(R.string.backup_failed, error.message ?: error.javaClass.simpleName)
+            }
+            isWorking = false
+        }
+    }
+
+    notice?.let { message ->
+        AlertDialog(
+            onDismissRequest = { notice = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { notice = null }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BackBar(onBack, stringResource(R.string.settings))
+        LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current + 16.dp)) {
+            item(key = "title") { LargeTitle(stringResource(R.string.settings)) }
+            item(key = "playback") {
+                SectionHeader(stringResource(R.string.playback_section), Modifier.padding(top = 8.dp, bottom = 8.dp))
+                Column(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(16.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingSwitch(R.string.normalize_volume, prefs.normalizeVolume) { value ->
+                        graph.playback.update { it.copy(normalizeVolume = value) }
+                    }
+                    NoteText(stringResource(R.string.normalize_note))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.fade_between), Modifier.weight(1f), style = Type.body(16.sp))
+                        Text(
+                            if (prefs.fadeDuration <= 0f) {
+                                stringResource(R.string.disabled)
+                            } else {
+                                stringResource(R.string.seconds_short, prefs.fadeDuration.roundToInt())
+                            },
+                            color = Palette.accent,
+                            style = Type.label(15.sp, FontWeight.SemiBold),
+                        )
+                    }
+                    Slider(
+                        value = prefs.fadeDuration,
+                        onValueChange = { value ->
+                            graph.playback.update { it.copy(fadeDuration = value.roundToInt().toFloat()) }
+                        },
+                        valueRange = 0f..12f,
+                        steps = 11,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Palette.accent,
+                            activeTrackColor = Palette.accent,
+                            inactiveTrackColor = Palette.outline,
+                        ),
+                    )
+                    SettingSwitch(R.string.overlap_tracks, prefs.overlapsTracks, enabled = prefs.fadeDuration > 0f) { value ->
+                        graph.playback.update { it.copy(overlapsTracks = value) }
+                    }
+                    SettingSwitch(R.string.show_video_clips, prefs.showsVideoClips) { value ->
+                        graph.playback.update { it.copy(showsVideoClips = value) }
+                    }
+                    NoteText(stringResource(R.string.clips_note))
+                }
+            }
+            item(key = "data") {
+                SectionHeader(stringResource(R.string.data), Modifier.padding(top = 24.dp, bottom = 8.dp))
+                Column(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(16.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    NoteText(stringResource(R.string.backup_note))
+                    MeloButton(R.string.create_backup, Modifier.fillMaxWidth(), R.drawable.ic_share, enabled = !isWorking) {
+                        createBackup()
+                    }
+                    MeloButton(
+                        R.string.restore_backup,
+                        Modifier.fillMaxWidth(),
+                        R.drawable.ic_download,
+                        primary = false,
+                        enabled = !isWorking,
+                    ) {
+                        restore.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                    MeloButton(
+                        R.string.reset_blocked,
+                        Modifier.fillMaxWidth(),
+                        R.drawable.ic_check,
+                        primary = false,
+                        enabled = (blockedTracks.isNotEmpty() || blockedArtists.isNotEmpty()) && !isWorking,
+                    ) {
+                        graph.blocklist.clear()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteText(text: String) {
+    Text(text, color = Palette.textSecondary, style = Type.caption)
+}
+
+@Composable
+private fun SettingSwitch(@StringRes label: Int, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), Modifier.weight(1f), style = Type.body(16.sp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(checkedThumbColor = Palette.onFill, checkedTrackColor = Palette.fill),
+        )
+    }
+}

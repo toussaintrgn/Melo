@@ -1,5 +1,6 @@
 package org.francestudent.melo.data
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -22,9 +23,9 @@ class StreamUnavailableException(val reason: Reason) : IOException("Stream unava
  * Blocking: it is called from ExoPlayer's loading threads.
  */
 class StreamResolver(private val client: OkHttpClient = Http.client) {
-    data class PlayerResponse(val hlsManifestUrl: String, val expiresInSeconds: Long?)
+    data class PlayerResponse(val hlsManifestUrl: String, val expiresInSeconds: Long?, val loudnessDB: Double? = null)
 
-    private class CachedStream(val url: String, val expiresAt: Long)
+    private class CachedStream(val url: String, val expiresAt: Long, val loudnessDB: Double?)
 
     private val streams = ConcurrentHashMap<String, CachedStream>()
     private var visitorData: String? = null
@@ -45,7 +46,23 @@ class StreamResolver(private val client: OkHttpClient = Http.client) {
         streams.remove(trackId)
     }
 
-    private fun attempt(trackId: String, visitor: String): String {
+    /** YouTube's loudness of the track relative to its target, in dB (positive: louder). */
+    fun loudness(trackId: String): Double? = streams[trackId]?.loudnessDB
+
+    /** HLS address of a video clip (picture and sound), as on iOS `videoManifest`. */
+    fun videoManifest(trackId: String): String = try {
+        manifest(trackId, visitor(refresh = false))
+    } catch (error: StreamUnavailableException) {
+        if (error.reason != StreamUnavailableException.Reason.ExtractionFailed) throw error
+        manifest(trackId, visitor(refresh = true))
+    }
+
+    private fun manifest(trackId: String, visitor: String): String {
+        val player = playerResponse(trackId, visitor)
+        return player.hlsManifestUrl
+    }
+
+    private fun playerResponse(trackId: String, visitor: String): PlayerResponse {
         val body = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -64,7 +81,7 @@ class StreamResolver(private val client: OkHttpClient = Http.client) {
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        val player = parsePlayerResponse(
+        return parsePlayerResponse(
             text(
                 Request.Builder()
                     .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
@@ -74,12 +91,16 @@ class StreamResolver(private val client: OkHttpClient = Http.client) {
                     .post(body.toString().toRequestBody(Http.jsonType)),
             ),
         )
+    }
+
+    private fun attempt(trackId: String, visitor: String): String {
+        val player = playerResponse(trackId, visitor)
         val master = text(Request.Builder().url(player.hlsManifestUrl))
         val url = bestAudioPlaylist(master, player.hlsManifestUrl)
             ?: throw StreamUnavailableException(StreamUnavailableException.Reason.NoCompatibleFormat)
         // Renewed 10 minutes early, so that a song never expires while it plays.
         val lifetime = ((player.expiresInSeconds ?: 3600) - 600).coerceAtLeast(60)
-        streams[trackId] = CachedStream(url, System.currentTimeMillis() + lifetime * 1000)
+        streams[trackId] = CachedStream(url, System.currentTimeMillis() + lifetime * 1000, player.loudnessDB)
         return url
     }
 
@@ -134,7 +155,15 @@ class StreamResolver(private val client: OkHttpClient = Http.client) {
                     StreamUnavailableException.Reason.NoCompatibleFormat
                 },
             )
-            return PlayerResponse(url, streaming["expiresInSeconds"].string?.toLongOrNull())
+            return PlayerResponse(url, streaming["expiresInSeconds"].string?.toLongOrNull(), loudness(root["playerConfig"]["audioConfig"]))
+        }
+
+        /** dB above the target: `loudnessDb` when given, else absolute LKFS minus target LKFS (-14 by default). */
+        fun loudness(audioConfig: JsonElement?): Double? {
+            if (audioConfig == null) return null
+            audioConfig["loudnessDb"].string?.toDoubleOrNull()?.let { return it }
+            val absolute = audioConfig["trackAbsoluteLoudnessLkfs"].string?.toDoubleOrNull() ?: return null
+            return absolute - (audioConfig["loudnessTargetLkfs"].string?.toDoubleOrNull() ?: -14.0)
         }
 
         /** Audio rendition of an HLS master playlist, AAC-LC (`mp4a.40.2`) preferred over HE-AAC. */

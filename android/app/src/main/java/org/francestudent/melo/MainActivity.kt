@@ -1,5 +1,6 @@
 package org.francestudent.melo
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -61,7 +63,9 @@ import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
 import org.francestudent.melo.ui.MiniPlayer
 import org.francestudent.melo.ui.Navigator
+import org.francestudent.melo.ui.Onboarding
 import org.francestudent.melo.ui.Palette
+import org.francestudent.melo.ui.RadioScreen
 import org.francestudent.melo.ui.SearchScreen
 import org.francestudent.melo.ui.SearchViewModel
 import org.francestudent.melo.ui.Type
@@ -82,9 +86,13 @@ class MainActivity : ComponentActivity() {
 
 enum class Tab(@DrawableRes val icon: Int, @StringRes val label: Int) {
     Home(R.drawable.ic_home, R.string.home),
+    Live(R.drawable.ic_radio, R.string.live),
     Library(R.drawable.ic_library, R.string.library),
     Search(R.drawable.ic_search, R.string.search),
 }
+
+private const val PREFS = "melo"
+const val KEY_DISCLAIMER = "disclaimer.accepted"
 
 @Composable
 private fun MeloApp(player: PlayerViewModel = viewModel()) {
@@ -97,6 +105,22 @@ private fun MeloApp(player: PlayerViewModel = viewModel()) {
     UpdateDialog(update, updates::install, updates::later)
 
     val navigator = rememberNavigator(Tab.Home)
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var isOnboarded by rememberSaveable { mutableStateOf(preferences.getBoolean(KEY_DISCLAIMER, false)) }
+
+    if (!isOnboarded) {
+        // The first launch stays on the onboarding until the user has seen it.
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Onboarding { destination ->
+                preferences.edit().putBoolean(KEY_DISCLAIMER, true).apply()
+                isOnboarded = true
+                if (destination == null) navigator.showRoot(Tab.Home) else navigator.select(destination)
+            }
+        }
+        return
+    }
+
     MainScreen(state, player, library, viewModel(), navigator = navigator, onOpenPlayer = { isPlayerOpen = true })
     AnimatedVisibility(showsPlayer, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
         val openPage = { route: Route ->
@@ -149,6 +173,7 @@ fun MainScreen(
                             },
                             onLibrary = { navigator.showRoot(Tab.Library) },
                         )
+                        Tab.Live -> RadioScreen(player)
                         Tab.Library -> LibraryScreen(library, player, state)
                         Tab.Search -> SearchScreen(search, player, library, state)
                     }
@@ -170,7 +195,7 @@ fun MainScreen(
 private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Row(Modifier.glass().padding(4.dp)) {
-            for (tab in listOf(Tab.Home, Tab.Library)) {
+            for (tab in listOf(Tab.Home, Tab.Live, Tab.Library)) {
                 val isSelected = tab == selected
                 val color = if (isSelected) Palette.accent else Palette.text
                 Column(
@@ -179,7 +204,7 @@ private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
                         .selectable(isSelected, role = Role.Tab) { onSelect(tab) }
                         .background(if (isSelected) Palette.elevated else androidx.compose.ui.graphics.Color.Transparent)
                         .height(54.dp)
-                        .padding(horizontal = 22.dp),
+                        .padding(horizontal = 13.dp),
                     Arrangement.Center,
                     Alignment.CenterHorizontally,
                 ) {

@@ -8,12 +8,12 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Accueil et découverte
 
-- [ ] Premier lancement guidé : choisir un thème, importer une playlist, lancer un titre
-- [ ] Page d'accueil : carte « Reprendre », raccourcis, écoutes récentes, titres et artistes les plus écoutés
-- [ ] Recommandations : « Pour toi », « Tes mix », « Artistes à découvrir », « Parce que tu écoutes… »
-- [ ] Mix aléatoire d'un artiste
-- [ ] Artistes suivis et leurs nouvelles sorties
-- [ ] « Ne plus recommander » un titre ou un artiste
+- [x] Premier lancement guidé : choisir un thème, importer une playlist, lancer un titre
+- [x] Page d'accueil : carte « Reprendre », raccourcis, écoutes récentes, titres et artistes les plus écoutés
+- [x] Recommandations : « Pour toi », « Tes mix », « Artistes à découvrir », « Parce que tu écoutes… »
+- [x] Mix aléatoire d'un artiste
+- [x] Artistes suivis et leurs nouvelles sorties
+- [x] « Ne plus recommander » un titre ou un artiste
 
 ### Recherche
 
@@ -25,9 +25,9 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Radios en direct
 
-- [ ] Stations du monde entier (Radio Browser), par pays, genre ou nom
-- [ ] Stations favorites et genres proposés selon le thème
-- [ ] Lecteur adapté au direct
+- [x] Stations du monde entier (Radio Browser), par pays, genre ou nom
+- [x] Stations favorites et genres proposés selon le thème
+- [x] Lecteur adapté au direct
 
 ### Lecture
 
@@ -35,14 +35,14 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 - [x] Réorganiser la file par glisser-déposer, la vider, l'enregistrer comme playlist, annuler un retrait
 - [x] Radio à partir d'un titre
 - [x] Paroles synchronisées (LRCLIB) en plein écran, texte simple, taille réglable, extrait à partager en image
-- [ ] Clips vidéo dans le grand lecteur
+- [x] Clips vidéo dans le grand lecteur
 - [x] Minuterie de veille : durées prédéfinies ou libre, fin du titre
 - [x] Vitesse de lecture de ×0,5 à ×2
-- [ ] Fondu entre les titres, de 0 à 12 s, avec ou sans superposition
-- [ ] Normalisation du volume
-- [ ] Gestes : glisser la pochette pour changer de titre, glisser vers le bas pour fermer
+- [x] Fondu entre les titres, de 0 à 12 s, avec ou sans superposition
+- [x] Normalisation du volume
+- [x] Gestes : glisser la pochette pour changer de titre, glisser vers le bas pour fermer
 - [x] Partage du lien YouTube Music d'un titre
-- [ ] Like depuis l'écran verrouillé
+- [x] Like depuis l'écran verrouillé
 
 ### Son et visualiseur
 
@@ -52,18 +52,18 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Bibliothèque et playlists
 
-- [ ] Filtre dans les titres likés
-- [ ] Playlists intelligentes : les plus écoutés, jamais écoutés, likés ce mois-ci
-- [ ] Dossiers, épingles et tri des playlists
-- [ ] Image et description d'une playlist
-- [ ] Recherche et tri dans une playlist
-- [ ] Réorganiser une playlist par glisser-déposer (Android a « Monter » et « Descendre » dans le menu)
-- [ ] Sélection de plusieurs titres à la fois
-- [ ] Suppression des doublons
-- [ ] Export en texte, CSV ou liens YouTube
-- [ ] Lecture de fichiers audio personnels (MP3, M4A, FLAC)
-- [ ] Sauvegarde et restauration de la bibliothèque dans un fichier
-- [ ] Blind test à partir des playlists
+- [x] Filtre dans les titres likés
+- [x] Playlists intelligentes : les plus écoutés, jamais écoutés, likés ce mois-ci
+- [x] Dossiers, épingles et tri des playlists
+- [x] Image et description d'une playlist
+- [x] Recherche et tri dans une playlist
+- [x] Réorganiser une playlist par glisser-déposer (Android a « Monter » et « Descendre » dans le menu)
+- [x] Sélection de plusieurs titres à la fois
+- [x] Suppression des doublons
+- [x] Export en texte, CSV ou liens YouTube
+- [x] Lecture de fichiers audio personnels (MP3, M4A, FLAC)
+- [x] Sauvegarde et restauration de la bibliothèque dans un fichier
+- [x] Blind test à partir des playlists
 
 ### Mon serveur
 
@@ -73,7 +73,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Hors ligne
 
-- [ ] Icône sur les titres téléchargés dans les listes
+- [x] Icône sur les titres téléchargés dans les listes
 - [ ] Supprimer en une fois les téléchargements d'une playlist, ou tous les téléchargements
 - [ ] Téléchargement automatique des nouveaux titres d'une playlist
 - [x] Paroles enregistrées avec les titres téléchargés
@@ -97,8 +97,9 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 > Pour l'instant, **Hardtekk** est le seul thème prévu sur Android. Les autres viendront peut-être plus tard.
 
-- [ ] Thème **Hardtekk**
-- [ ] Plus tard : les 16 autres thèmes et le choix du thème (Android n'a que Vinyle, dans une version simplifiée)
+- [x] Thème **Hardtekk**
+- [x] Réglages de lecture et données (normalisation, fondu, clips, sauvegarde, restauration, recommandations masquées)
+- [ ] Plus tard : les 16 autres thèmes et le choix du thème
 - [ ] Éditeur de thèmes
 - [ ] Partage d'un thème par fichier, lien ou QR code, et galerie de thèmes
 - [ ] Thème automatique selon l'heure
@@ -106,7 +107,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 - [ ] Choix du mode clair ou sombre (Android suit le téléphone) et de la couleur d'accent
 - [ ] Fond du lecteur, forme des pochettes, densité des listes, mini-lecteur flottant ou ancré
 - [ ] Fonds animés et retours haptiques
-- [ ] Page de réglages, vidage du cache des images, page « À propos »
+- [ ] Page de réglages complète (choix du thème, fonds, densité…), vidage du cache des images, page « À propos »
 
 ### Widgets et système
 
@@ -143,7 +144,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `data/` : recherche YouTube Music, flux audio (HLS), base de données Room et import de playlists
 - `offline/` : téléchargements et lecture hors ligne
 - `playback/` : service de lecture en arrière-plan, file d'attente, ordre aléatoire
-- `ui/` : écrans et thème Vinyle
+- `ui/` : écrans et thème Hardtekk
 
 Les tests du parseur utilisent les réponses de `MeloTests/Fixtures`, partagées avec l'app iOS.
 

@@ -5,13 +5,20 @@ import android.content.Context
 import androidx.room.Room
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.francestudent.melo.data.Catalog
+import org.francestudent.melo.data.ClipFinder
+import org.francestudent.melo.data.FollowedArtists
 import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.LibraryDatabase
+import org.francestudent.melo.data.LocalMusic
+import org.francestudent.melo.data.MIGRATION_1_2
+import org.francestudent.melo.data.RadioStore
+import org.francestudent.melo.data.RecommendationBlocklist
 import org.francestudent.melo.data.StreamResolver
 import org.francestudent.melo.data.Updates
 import org.francestudent.melo.offline.Downloads
 import org.francestudent.melo.offline.LyricsLoader
 import org.francestudent.melo.offline.OfflineFiles
+import org.francestudent.melo.playback.PlaybackSettings
 import org.francestudent.melo.playback.QueueEditor
 import org.francestudent.melo.playback.QueueStore
 import org.francestudent.melo.playback.SleepTimer
@@ -28,7 +35,12 @@ class AppGraph(context: Context) {
     val innerTube = InnerTubeClient()
     val catalog = Catalog(innerTube)
     val streams = StreamResolver()
-    val library = Room.databaseBuilder(context, LibraryDatabase::class.java, "library.db").build().library()
+    val clips = ClipFinder(innerTube, streams)
+    val library = Room.databaseBuilder(context, LibraryDatabase::class.java, "library.db")
+        .addMigrations(MIGRATION_1_2)
+        .build().library()
+
+    val localMusic = LocalMusic(context)
 
     // Not backed up: the audio can be downloaded again.
     val offlineFiles = OfflineFiles(File(context.noBackupFilesDir, "offline"), streams)
@@ -37,7 +49,12 @@ class AppGraph(context: Context) {
 
     val sound = SoundSettings(context)
     val soundLevels = SoundLevels()
+    val playback = PlaybackSettings(context)
+    val radio = RadioStore(context)
+    val blocklist = RecommendationBlocklist(context)
+    val followed = FollowedArtists(context)
     val updates = Updates(context)
+    val covers = File(context.filesDir, "covers")
 
     val queueStore = QueueStore(File(context.noBackupFilesDir, "queue.json"))
 

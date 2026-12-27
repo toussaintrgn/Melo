@@ -12,7 +12,7 @@ import org.junit.Test
 class HomeContentTest {
     private fun track(id: String, artist: String = "Artist $id") = Track(id, "Title $id", artist)
 
-    private val playlist = PlaylistSummary(1, "Focus", 2, "a\nb")
+    private val playlist = PlaylistSummary(1, "uuid-1", "Focus", 2, "a\nb")
 
     @Test
     fun ranksSongsAndArtists() {

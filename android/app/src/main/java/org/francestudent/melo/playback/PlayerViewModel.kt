@@ -130,6 +130,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Stops playback without dropping the queue. */
+    fun pause() = control { playWhenReady = false }
+
     fun next() = control { seekToNextMediaItem(); prepare() }
 
     /** Restarts the track, or goes back when it has just started. */

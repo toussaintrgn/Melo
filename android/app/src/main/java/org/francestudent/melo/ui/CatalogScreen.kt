@@ -3,6 +3,7 @@ package org.francestudent.melo.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,8 +26,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,7 +116,11 @@ fun ArtistContent(
 ) {
     val openPage = LocalOpenPage.current
     val downloaded = library.downloadedIds()
+    val graph = LocalContext.current.graph
+    val scope = rememberCoroutineScope()
+    val followedIds by graph.followed.followedIds.collectAsStateWithLifecycle()
     val artist = page.artist
+    val isFollowing = artist.id in followedIds
     val popular = stringResource(R.string.popular)
     Box {
         CoverTint(artist.artworkUrl)
@@ -129,6 +138,22 @@ fun ArtistContent(
                         Palette.textSecondary,
                         style = Type.body(13.sp),
                     )
+                }
+                // Followed artists are checked for new releases on the home page.
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    MeloButton(
+                        if (isFollowing) R.string.following else R.string.follow,
+                        icon = if (isFollowing) R.drawable.ic_bell_filled else R.drawable.ic_bell,
+                        primary = !isFollowing,
+                    ) {
+                        val wasFollowing = isFollowing
+                        graph.followed.toggle(page)
+                        if (!wasFollowing) {
+                            scope.launch(Dispatchers.IO) {
+                                runCatching { graph.followed.refresh(graph.innerTube, force = true) }
+                            }
+                        }
+                    }
                 }
                 if (page.topTracks.isNotEmpty()) {
                     PlayButtons(page.topTracks, player)

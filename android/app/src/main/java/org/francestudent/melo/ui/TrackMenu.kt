@@ -29,15 +29,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
+import org.francestudent.melo.data.RadioID
+import org.francestudent.melo.graph
 import org.francestudent.melo.model.AlbumRoute
 import org.francestudent.melo.model.ArtistRoute
 import org.francestudent.melo.model.Route
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerViewModel
 
-class MenuAction(@StringRes val label: Int, val run: () -> Unit)
+class MenuAction(@StringRes val label: Int, val args: List<Any> = emptyList(), val run: () -> Unit)
 
-/** "…" menu of a track; [extras] are the actions of the current list. */
+/**
+ * "…" menu of a track; [extras] are the actions of the current list.
+ * [isRecommendation] adds "don't recommend again" for the track and its artist.
+ */
 @Composable
 fun TrackMenu(
     track: Track,
@@ -45,10 +50,12 @@ fun TrackMenu(
     library: LibraryViewModel,
     extras: List<MenuAction> = emptyList(),
     tint: Color = Palette.textSecondary,
+    isRecommendation: Boolean = false,
 ) {
     var isOpen by remember { mutableStateOf(false) }
     var picksPlaylist by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val graph = context.graph
     val openPage = LocalOpenPage.current
     Box {
         ActionIcon(R.drawable.ic_more, R.string.more, tint = tint) { isOpen = true }
@@ -60,24 +67,49 @@ fun TrackMenu(
         ) {
             val favorites by library.favorites.collectAsStateWithLifecycle()
             val downloads by library.downloads.collectAsStateWithLifecycle()
-            val isFavorite = favorites.any { it.id == track.id }
+            val radioFavorites by graph.radio.favorites.collectAsStateWithLifecycle()
+            val isFavorite = if (track.isLive) {
+                radioFavorites.any { it.id == RadioID.unwrap(track.id) }
+            } else {
+                favorites.any { it.id == track.id }
+            }
             val isDownloaded = downloads.any { it.track.id == track.id }
-            val actions = listOf(
-                MenuAction(R.string.start_radio) { player.startRadio(track) },
-                MenuAction(R.string.play_next) { player.playNext(track) },
-                MenuAction(R.string.add_to_queue) { player.addToQueue(track) },
-                MenuAction(if (isFavorite) R.string.unlike else R.string.like) { library.toggleFavorite(track) },
-                MenuAction(R.string.add_to_playlist) { picksPlaylist = true },
-                MenuAction(R.string.share_track) { context.share(track) },
-                if (isDownloaded) {
-                    MenuAction(R.string.remove_download) { library.removeDownload(track.id) }
-                } else {
-                    MenuAction(R.string.download) { library.download(listOf(track)) }
-                },
-            )
+            val actions = buildList {
+                // A station has no similar tracks, a local file is not on YouTube.
+                if (track.isDownloadable) add(MenuAction(R.string.start_radio) { player.startRadio(track) })
+                add(MenuAction(R.string.play_next) { player.playNext(track) })
+                add(MenuAction(R.string.add_to_queue) { player.addToQueue(track) })
+                add(
+                    MenuAction(if (isFavorite) R.string.unlike else R.string.like) {
+                        if (track.isLive) graph.radio.toggle(track) else library.toggleFavorite(track)
+                    },
+                )
+                add(MenuAction(R.string.add_to_playlist) { picksPlaylist = true })
+                if (track.shareUrl != null) add(MenuAction(R.string.share_track) { context.share(track) })
+                if (track.isDownloadable) {
+                    add(
+                        if (isDownloaded) {
+                            MenuAction(R.string.remove_download) { library.removeDownload(track.id) }
+                        } else {
+                            MenuAction(R.string.download) { library.download(listOf(track)) }
+                        },
+                    )
+                }
+                if (isRecommendation) {
+                    add(MenuAction(R.string.do_not_recommend) { graph.blocklist.block(track) })
+                    add(MenuAction(R.string.do_not_recommend_artist) { graph.blocklist.blockArtist(track) })
+                }
+            }
             for (action in actions + pageActions(track, openPage) + extras) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(action.label), style = Type.body()) },
+                    text = {
+                        val text = if (action.args.isEmpty()) {
+                            stringResource(action.label)
+                        } else {
+                            stringResource(action.label, *action.args.toTypedArray())
+                        }
+                        Text(text, style = Type.body())
+                    },
                     onClick = {
                         isOpen = false
                         action.run()
@@ -93,7 +125,8 @@ private fun pageActions(track: Track, open: ((Route) -> Unit)?): List<MenuAction
     if (open == null) return emptyList()
     val artist = HomeContent.mainArtist(track.artistName)
     return listOfNotNull(
-        MenuAction(R.string.go_to_artist) { open(ArtistRoute(track.artistId, artist)) }.takeIf { artist.isNotEmpty() },
+        MenuAction(R.string.go_to_artist) { open(ArtistRoute(track.artistId, artist)) }
+            .takeIf { artist.isNotEmpty() && !track.isLive && !track.isLocal },
         track.albumId?.let { id ->
             MenuAction(R.string.go_to_album) { open(AlbumRoute(id, track.albumTitle.orEmpty())) }
         },
@@ -102,10 +135,11 @@ private fun pageActions(track: Track, open: ((Route) -> Unit)?): List<MenuAction
 
 /** Shares the YouTube Music link of [track]. */
 private fun Context.share(track: Track) {
+    val url = track.shareUrl ?: return
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_SUBJECT, "${track.title} – ${track.artistName}")
-        .putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${track.id}")
+        .putExtra(Intent.EXTRA_TEXT, url)
     startActivity(Intent.createChooser(send, null))
 }
 

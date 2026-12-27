@@ -4,8 +4,8 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,16 +14,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,17 +41,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
 import org.francestudent.melo.data.DownloadStatus
+import org.francestudent.melo.data.PlaylistSummary
+import org.francestudent.melo.data.TrackMatcher
 import org.francestudent.melo.data.UpdateState
+import org.francestudent.melo.data.folders
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerState
@@ -55,6 +70,10 @@ const val FAVORITES = "favorites"
 private const val HISTORY = "history"
 private const val DOWNLOADS = "downloads"
 const val IMPORT = "import"
+const val SMART = "smart"
+const val LOCAL = "local"
+const val BLIND = "blind"
+const val SETTINGS_PAGE = "settings"
 private const val PLAYLIST = "playlist:"
 
 fun playlistPage(id: Long) = PLAYLIST + id
@@ -70,7 +89,7 @@ fun LibraryScreen(library: LibraryViewModel, player: PlayerViewModel, playing: P
     // Null is the library itself; every page goes back to it.
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     when (val current = page) {
-        null -> LibraryHome(library, onOpen = { page = it })
+        null -> LibraryHome(library, player, playing, onOpen = { page = it })
         else -> LibraryPage(current, library, player, playing, onBack = { page = null })
     }
 }
@@ -90,6 +109,10 @@ fun LibraryPage(
             HISTORY -> History(library, player, playing, onBack)
             DOWNLOADS -> DownloadList(library, player, playing, onBack)
             IMPORT -> ImportScreen(library, onBack)
+            SMART -> SmartPlaylistsPage(library, player, playing, onBack)
+            LOCAL -> LocalFilesPage(library, player, playing, onBack)
+            BLIND -> BlindTestPage(library, player, playing, onBack)
+            SETTINGS_PAGE -> SettingsPage(library, onBack)
             else -> PlaylistPage(page.removePrefix(PLAYLIST).toLong(), library, player, playing, onBack)
         }
     }
@@ -103,15 +126,89 @@ fun LibraryPage(
 private fun trackCount(count: Int) = pluralStringResource(R.plurals.track_count, count, count)
 
 @Composable
-private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
+private fun LibraryHome(
+    library: LibraryViewModel,
+    player: PlayerViewModel,
+    playing: PlayerState,
+    onOpen: (String) -> Unit,
+) {
     val playlists by library.playlists.collectAsStateWithLifecycle()
     val favorites by library.favorites.collectAsStateWithLifecycle()
     val history by library.history.collectAsStateWithLifecycle()
     val downloads by library.downloads.collectAsStateWithLifecycle()
+    val order by library.order.collectAsStateWithLifecycle()
     var createsPlaylist by remember { mutableStateOf(false) }
+    var showsSort by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(listOf<String>()) }
+    var editing by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var deleting by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var moving by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var choosingFolder by remember { mutableStateOf<PlaylistSummary?>(null) }
+
+    editing?.let { playlist -> PlaylistEditDialog(playlist, library, onClose = { editing = null }) }
+    deleting?.let { playlist ->
+        ConfirmDialog(R.string.delete_playlist, R.string.delete, { deleting = null }) {
+            library.deletePlaylist(playlist.id)
+        }
+    }
+    if (choosingFolder != null) {
+        val target = choosingFolder
+        FolderDialog(folders(playlists), target?.folder, onClose = { choosingFolder = null }) { folder ->
+            target?.let { library.setFolder(it.id, folder) }
+            choosingFolder = null
+        }
+    }
+    if (showsSort) {
+        AlertDialog(
+            onDismissRequest = { showsSort = false },
+            title = { Text(stringResource(R.string.sort_playlists)) },
+            text = {
+                Column {
+                    for (value in org.francestudent.melo.data.LibraryOrder.values()) {
+                        Row(
+                            Modifier.fillMaxWidth().pressable {
+                                library.setOrder(value)
+                                showsSort = false
+                            }.padding(vertical = 12.dp),
+                            Arrangement.spacedBy(10.dp),
+                            Alignment.CenterVertically,
+                        ) {
+                            if (order == value) {
+                                Icon(painterResource(R.drawable.ic_check), null, Modifier.size(16.dp), Palette.accent)
+                            }
+                            Text(
+                                stringResource(value.label()),
+                                color = if (order == value) Palette.accent else Palette.text,
+                                style = Type.body(),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showsSort = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    val sorted = remember(playlists, order) { order.arrange(playlists) }
+    val pinned = sorted.filter { it.isPinned }
+    val allFolders = remember(playlists) { folders(playlists) }
+    val inFolders = sorted.filter { !it.isPinned && it.folder != null }.groupBy { it.folder }
+    val loose = sorted.filter { !it.isPinned && it.folder == null }
+
+    fun row(playlist: PlaylistSummary, pinnedRow: Boolean = false): @Composable () -> Unit = {
+        PlaylistRow(
+            playlist = playlist,
+            pinnedRow = pinnedRow,
+            onClick = { onOpen(playlistPage(playlist.id)) },
+            onEdit = { editing = playlist },
+            onPin = { library.setPinned(playlist.id, !playlist.isPinned) },
+            onFolder = { choosingFolder = playlist },
+            onDelete = { deleting = playlist },
+        )
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
-        item {
+        item(key = "header") {
             LargeTitle(stringResource(R.string.library))
             CollectionRow(stringResource(R.string.favorites), trackCount(favorites.size), { onOpen(FAVORITES) }) {
                 SymbolArtwork(R.drawable.ic_heart, 52.dp)
@@ -123,7 +220,18 @@ private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
             CollectionRow(stringResource(R.string.downloads), trackCount(downloads.size), { onOpen(DOWNLOADS) }) {
                 SymbolArtwork(R.drawable.ic_download, 52.dp)
             }
-            SectionHeader(stringResource(R.string.playlists), Modifier.padding(top = 24.dp, bottom = 8.dp))
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Line(stringResource(R.string.playlists).uppercase(), Type.title3, Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.sort),
+                    Modifier.pressable { showsSort = true }.padding(4.dp),
+                    Palette.accent,
+                    style = Type.label(15.sp, FontWeight.SemiBold),
+                )
+            }
             Row(
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
                 Arrangement.spacedBy(10.dp),
@@ -142,10 +250,77 @@ private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
                 )
             }
         }
-        items(playlists, key = { it.id }) { playlist ->
-            val detail = stringResource(R.string.playlist_detail, trackCount(playlist.trackCount))
-            CollectionRow(playlist.name, detail, { onOpen(playlistPage(playlist.id)) }) {
-                Mosaic(playlist.artworkUrls, 52.dp)
+        for (playlist in pinned) {
+            item(key = "pinned:${playlist.id}") { PlaylistRow(
+                playlist = playlist,
+                pinnedRow = true,
+                onClick = { onOpen(playlistPage(playlist.id)) },
+                onEdit = { editing = playlist },
+                onPin = { library.setPinned(playlist.id, !playlist.isPinned) },
+                onFolder = { choosingFolder = playlist },
+                onDelete = { deleting = playlist },
+            ) }
+        }
+        for (folder in allFolders) {
+            val isExpanded = folder in expanded
+            item(key = "folder:$folder") {
+                val count = inFolders[folder].orEmpty().size
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            expanded = if (isExpanded) expanded - folder else expanded + folder
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    Arrangement.spacedBy(12.dp),
+                    Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(22.dp), Palette.accent)
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                        Line(folder, Type.body(weight = FontWeight.SemiBold))
+                        Line(trackCount(count), Type.caption, color = Palette.textSecondary)
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_down),
+                        null,
+                        Modifier.size(18.dp).graphicsLayer { rotationZ = if (isExpanded) 0f else -90f },
+                        Palette.dimmed,
+                    )
+                }
+            }
+            if (isExpanded) {
+                items(inFolders[folder].orEmpty(), key = { "fp:${it.id}" }) { playlist ->
+                    Box(Modifier.padding(start = 20.dp)) { PlaylistRow(
+                        playlist = playlist,
+                        onClick = { onOpen(playlistPage(playlist.id)) },
+                        onEdit = { editing = playlist },
+                        onPin = { library.setPinned(playlist.id, !playlist.isPinned) },
+                        onFolder = { choosingFolder = playlist },
+                        onDelete = { deleting = playlist },
+                    ) }
+                }
+            }
+        }
+        items(loose, key = { it.id }) { playlist -> PlaylistRow(
+            playlist = playlist,
+            onClick = { onOpen(playlistPage(playlist.id)) },
+            onEdit = { editing = playlist },
+            onPin = { library.setPinned(playlist.id, !playlist.isPinned) },
+            onFolder = { choosingFolder = playlist },
+            onDelete = { deleting = playlist },
+        ) }
+        item(key = "smart") {
+            CollectionRow(stringResource(R.string.smart_playlists), stringResource(R.string.smart_playlists_detail), { onOpen(SMART) }) {
+                SymbolArtwork(R.drawable.ic_wand, 52.dp)
+            }
+            CollectionRow(stringResource(R.string.blind_test), stringResource(R.string.blind_test_detail), { onOpen(BLIND) }) {
+                SymbolArtwork(R.drawable.ic_quiz, 52.dp, Palette.second)
+            }
+            CollectionRow(stringResource(R.string.local_files), trackCount(localCount()), { onOpen(LOCAL) }) {
+                SymbolArtwork(R.drawable.ic_folder, 52.dp)
+            }
+            CollectionRow(stringResource(R.string.settings), stringResource(R.string.playback_section) + " · " + stringResource(R.string.data), { onOpen(SETTINGS_PAGE) }) {
+                SymbolArtwork(R.drawable.ic_settings, 52.dp, Palette.second)
             }
         }
         item(key = "version") {
@@ -165,6 +340,83 @@ private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
     }
     if (createsPlaylist) {
         NameDialog(R.string.new_playlist, "", { createsPlaylist = false }) { library.createPlaylist(it) }
+    }
+}
+
+@Composable
+private fun PlaylistRow(
+    playlist: PlaylistSummary,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onPin: () -> Unit,
+    onFolder: () -> Unit,
+    onDelete: () -> Unit,
+    pinnedRow: Boolean = false,
+) {
+    val detail = listOfNotNull(
+        stringResource(R.string.pinned).takeIf { pinnedRow },
+        stringResource(R.string.playlist_detail, trackCount(playlist.trackCount)),
+    ).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        PlaylistCover(playlist, 52.dp)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            Line(playlist.name, Type.body(weight = FontWeight.SemiBold))
+            Line(detail, Type.caption, color = Palette.textSecondary)
+        }
+        PlaylistRowMenu(
+            playlist = playlist,
+            onEdit = onEdit,
+            onPin = onPin,
+            onFolder = onFolder,
+            onDelete = onDelete,
+        )
+    }
+}
+
+@Composable
+private fun localCount(): Int {
+    val tracks by LocalContext.current.graph.localMusic.tracks.collectAsStateWithLifecycle()
+    return tracks.size
+}
+
+/** "…" menu of a playlist in the library: edit, pin, folder, delete. */
+@Composable
+private fun PlaylistRowMenu(
+    playlist: PlaylistSummary,
+    onEdit: () -> Unit,
+    onPin: () -> Unit,
+    onFolder: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        ActionIcon(R.drawable.ic_more, R.string.more, tint = Palette.textSecondary) { isOpen = true }
+        DropdownMenu(
+            expanded = isOpen,
+            onDismissRequest = { isOpen = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = Palette.elevated,
+        ) {
+            val actions = listOf(
+                MenuAction(R.string.edit_playlist) { onEdit() },
+                MenuAction(if (playlist.isPinned) R.string.unpin else R.string.pin) { onPin() },
+                MenuAction(if (playlist.folder == null) R.string.move_to_folder else R.string.folder) { onFolder() },
+                MenuAction(R.string.delete) { onDelete() },
+            )
+            for (action in actions) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(action.label), style = Type.body()) },
+                    onClick = {
+                        isOpen = false
+                        action.run()
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -201,87 +453,186 @@ fun PlayButtons(tracks: List<Track>, player: PlayerViewModel) {
 private fun Favorites(library: LibraryViewModel, player: PlayerViewModel, playing: PlayerState, onBack: () -> Unit) {
     val tracks by library.favorites.collectAsStateWithLifecycle()
     val downloaded = library.downloadedIds()
-    BackBar(onBack) {
-        if (tracks.isNotEmpty()) GlassButton(R.drawable.ic_download, R.string.download_all) { library.download(tracks) }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var onlyDownloaded by rememberSaveable { mutableStateOf(false) }
+    var isSelecting by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var showsMenu by remember { mutableStateOf(false) }
+    var picksPlaylist by remember { mutableStateOf(false) }
+    var confirmsRemove by remember { mutableStateOf(false) }
+
+    if (tracks.isEmpty()) {
+        BackBar(onBack)
+        EmptyPage(R.drawable.ic_heart_outline, R.string.no_favorite, R.string.no_favorite_help)
+        return
     }
-    if (tracks.isEmpty()) return EmptyPage(R.drawable.ic_heart_outline, R.string.no_favorite, R.string.no_favorite_help)
-    LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
-        item {
-            LargeTitle(stringResource(R.string.favorites))
-            PlayButtons(tracks, player)
+    val shown = remember(tracks, filter, onlyDownloaded, downloaded) {
+        val needle = TrackMatcher.normalize(filter.trim())
+        tracks.filter { track ->
+            (!onlyDownloaded || track.id in downloaded) &&
+                (needle.isEmpty() || TrackMatcher.normalize("${track.title} ${track.artistName} ${track.albumTitle.orEmpty()}").contains(needle))
         }
-        itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
-            TrackRow(
-                track,
-                track.id == playing.track?.id,
-                { player.play(tracks, index) },
-                playing.isPlaying,
-                track.id in downloaded,
-            ) { TrackMenu(track, player, library) }
+    }
+    val selectedTracks = tracks.filter { it.id in selected }
+
+    if (picksPlaylist) PlaylistPicker(selectedTracks, library, onClose = { picksPlaylist = false })
+    if (confirmsRemove) {
+        ConfirmDialog(R.string.remove_from_favorites, R.string.remove, { confirmsRemove = false }) {
+            library.removeFavorites(selectedTracks)
+            selected = emptySet()
+            isSelecting = false
+        }
+    }
+    Box {
+        CoverTint(tracks.firstNotNullOfOrNull { it.artworkUrl })
+        LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
+            item(key = "header") {
+                BackBar(onBack) {
+                    if (isSelecting) {
+                        GlassButton(R.drawable.ic_close, R.string.close) {
+                            isSelecting = false
+                            selected = emptySet()
+                        }
+                    } else {
+                        Box(Modifier.glass()) {
+                            ActionIcon(R.drawable.ic_more, R.string.favorites_options, size = 20.dp) { showsMenu = true }
+                            DropdownMenu(
+                                expanded = showsMenu,
+                                onDismissRequest = { showsMenu = false },
+                                shape = RoundedCornerShape(14.dp),
+                                containerColor = Palette.elevated,
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.select), style = Type.body()) },
+                                    onClick = {
+                                        showsMenu = false
+                                        isSelecting = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            stringResource(R.string.only_downloaded) + if (onlyDownloaded) "  ✓" else "",
+                                            style = Type.body(),
+                                        )
+                                    },
+                                    onClick = {
+                                        showsMenu = false
+                                        onlyDownloaded = !onlyDownloaded
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                LargeTitle(stringResource(R.string.favorites))
+                FavoritesSearchField(filter, { filter = it.take(60) })
+                if (isSelecting) {
+                    Row(
+                        Modifier.padding(horizontal = 16.dp).padding(top = 10.dp),
+                        Arrangement.spacedBy(16.dp),
+                        Alignment.CenterVertically,
+                    ) {
+                        Line(
+                            stringResource(R.string.selection_title, selected.size),
+                            Type.label(14.sp, FontWeight.SemiBold),
+                            Modifier.weight(1f),
+                        )
+                        Text(
+                            stringResource(R.string.select_all),
+                            Modifier.pressable { selected = shown.map { it.id }.toSet() }.padding(4.dp),
+                            Palette.accent,
+                            style = Type.label(14.sp, FontWeight.SemiBold),
+                        )
+                        Text(
+                            stringResource(R.string.select_none),
+                            Modifier.pressable { selected = emptySet() }.padding(4.dp),
+                            Palette.textSecondary,
+                            style = Type.label(14.sp, FontWeight.SemiBold),
+                        )
+                    }
+                    Row(
+                        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        Arrangement.spacedBy(8.dp),
+                    ) {
+                        MeloButton(R.string.download_all, icon = R.drawable.ic_download, enabled = selected.isNotEmpty()) {
+                            library.download(selectedTracks)
+                        }
+                        MeloButton(R.string.add_to_playlist, icon = R.drawable.ic_add, primary = false, enabled = selected.isNotEmpty()) {
+                            picksPlaylist = true
+                        }
+                        MeloButton(R.string.remove_from_favorites, icon = R.drawable.ic_delete, primary = false, enabled = selected.isNotEmpty()) {
+                            confirmsRemove = true
+                        }
+                    }
+                } else {
+                    PlayButtons(shown, player)
+                    if (onlyDownloaded && shown.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_downloaded_show),
+                            Modifier.padding(16.dp),
+                            Palette.textSecondary,
+                            style = Type.body(15.sp),
+                        )
+                    } else if (shown.isEmpty()) {
+                        Text(
+                            stringResource(R.string.no_match, filter),
+                            Modifier.padding(16.dp),
+                            Palette.textSecondary,
+                            style = Type.body(15.sp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(shown, key = { _, track -> track.id }) { index, track ->
+                TrackRow(
+                    track,
+                    track.id == playing.track?.id,
+                    onClick = {
+                        if (isSelecting) {
+                            selected = if (track.id in selected) selected - track.id else selected + track.id
+                        } else {
+                            player.play(shown, index)
+                        }
+                    },
+                    isPlaying = playing.isPlaying,
+                    isDownloaded = track.id in downloaded,
+                ) {
+                    if (isSelecting) SelectionMark(track.id in selected) else TrackMenu(track, player, library)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PlaylistPage(
-    id: Long,
-    library: LibraryViewModel,
-    player: PlayerViewModel,
-    playing: PlayerState,
-    onBack: () -> Unit,
-) {
-    val items by remember(id) { library.playlistItems(id) }.collectAsStateWithLifecycle(emptyList())
-    val playlists by library.playlists.collectAsStateWithLifecycle()
-    val playlist = playlists.firstOrNull { it.id == id }
-    val name = playlist?.name.orEmpty()
-    val tracks = items.map { it.track }
-    val downloaded = library.downloadedIds()
-    var isRenaming by remember { mutableStateOf(false) }
-    var isDeleting by remember { mutableStateOf(false) }
-
-    if (isRenaming) NameDialog(R.string.rename, name, { isRenaming = false }) { library.renamePlaylist(id, it) }
-    if (isDeleting) {
-        ConfirmDialog(R.string.delete_playlist, R.string.delete, { isDeleting = false }) {
-            library.deletePlaylist(id)
-            onBack()
+private fun FavoritesSearchField(text: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().height(44.dp).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), Palette.dimmed)
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) {
+                Text(stringResource(R.string.filter_favorites), color = Palette.dimmed, style = Type.body(15.sp))
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = Type.body(15.sp).copy(color = Palette.text),
+                cursorBrush = SolidColor(Palette.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-    }
-    Box {
-        CoverTint(playlist?.artworkUrls?.firstOrNull())
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
-            item {
-                BackBar(onBack) {
-                    GlassButton(R.drawable.ic_edit, R.string.rename) { isRenaming = true }
-                    GlassButton(R.drawable.ic_delete, R.string.delete) { isDeleting = true }
-                }
-                PlaylistHeader(name, playlist?.artworkUrls.orEmpty(), tracks, player, library, playing)
-                if (items.isEmpty()) {
-                    Text(
-                        stringResource(R.string.empty_playlist),
-                        Modifier.padding(16.dp),
-                        Palette.textSecondary,
-                        style = Type.body(15.sp),
-                    )
-                }
-            }
-            itemsIndexed(items, key = { _, item -> item.entryId }) { index, item ->
-                val track = item.track
-                TrackRow(
-                    track,
-                    track.id == playing.track?.id,
-                    { player.play(tracks, index) },
-                    playing.isPlaying,
-                    track.id in downloaded,
-                ) {
-                    val extras = listOfNotNull(
-                        MenuAction(R.string.move_up) { library.moveEntry(id, item.entryId, -1) }.takeIf { index > 0 },
-                        MenuAction(R.string.move_down) { library.moveEntry(id, item.entryId, 1) }
-                            .takeIf { index < items.lastIndex },
-                        MenuAction(R.string.remove) { library.removeEntry(item.entryId) },
-                    )
-                    TrackMenu(track, player, library, extras)
-                }
-            }
+        if (text.isNotEmpty()) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                stringResource(R.string.clear),
+                Modifier.size(18.dp).pressable { onChange("") },
+                Palette.dimmed,
+            )
         }
     }
 }
@@ -315,7 +666,7 @@ fun PlaylistHeader(
         val hasTracks = tracks.isNotEmpty()
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_download, R.string.download_all, tint = Palette.textSecondary, enabled = hasTracks) {
-                library.download(tracks)
+                library.download(tracks.filter { it.isDownloadable })
             }
             actions()
             Spacer(Modifier.weight(1f))

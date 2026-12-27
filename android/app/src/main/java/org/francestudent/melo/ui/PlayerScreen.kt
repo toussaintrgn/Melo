@@ -1,5 +1,6 @@
 package org.francestudent.melo.ui
 
+import android.view.SurfaceView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -35,11 +36,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,16 +72,21 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.francestudent.melo.R
+import org.francestudent.melo.data.RadioID
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
+import org.francestudent.melo.playback.ClipPlayer
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 
@@ -129,9 +138,13 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
     var showsQueue by rememberSaveable { mutableStateOf(false) }
     var showsLyrics by rememberSaveable { mutableStateOf(false) }
     var isRaving by rememberSaveable { mutableStateOf(false) }
-    val sound = LocalContext.current.graph.sound
+    val graph = LocalContext.current.graph
+    val sound = graph.sound
     val setup by sound.setup.collectAsStateWithLifecycle()
-    val showsVisualizer = setup.showsVisualizer && !reducesMotion()
+    val prefs by graph.playback.state.collectAsStateWithLifecycle()
+    val isLive = track.isLive
+    val showsClip = prefs.showsVideoClips && track.isDownloadable
+    val showsVisualizer = setup.showsVisualizer && !isLive && !reducesMotion()
     // The rave mode has its own movements.
     val frame by rememberSoundFrame(showsVisualizer && state.isPlaying && !isRaving)
     val boost by animateFloatAsState(if (setup.booster.isActive) 1f else 0f, tween(400), label = "boost")
@@ -165,7 +178,7 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Header(track, player, library, onRave = { isRaving = true }, onClose)
                 Spacer(Modifier.heightIn(min = 12.dp).weight(1f))
-                Stage(track, state, player, coverSize, setup.booster.isActive) { frame.kick }
+                Stage(track, state, player, coverSize, setup.booster.isActive, showsClip) { frame.kick }
                 if (showsVisualizer) {
                     SoundVisualizer(
                         { frame },
@@ -178,9 +191,16 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
                     Arrangement.spacedBy(24.dp),
                 ) {
                     TitleRow(track, state, library)
-                    SeekBar(player, track.id)
+                    if (isLive) LiveBadge() else SeekBar(player, track.id)
                     TransportControls(state, player)
-                    SecondaryControls(state, player, setup.booster.isEnabled, onLyrics = { showsLyrics = true }, onQueue = { showsQueue = true })
+                    SecondaryControls(
+                        state,
+                        player,
+                        setup.booster.isEnabled,
+                        isLive = isLive,
+                        onLyrics = { showsLyrics = true },
+                        onQueue = { showsQueue = true },
+                    )
                 }
             }
         }
@@ -209,12 +229,24 @@ private fun Header(
             Line(stringResource(R.string.now_playing), Type.label(13.sp, FontWeight.Bold), color = Palette.dimmed)
             track.albumTitle?.let { Line(it, Type.body(12.sp)) }
         }
-        val extras = listOf(
-            MenuAction(R.string.sleep_timer) { setsTimer = true },
-            MenuAction(R.string.playback_speed) { setsSpeed = true },
-            MenuAction(R.string.equalizer_and_booster) { showsSound = true },
-            MenuAction(R.string.rave_mode, onRave),
-        )
+        val graph = LocalContext.current.graph
+        val prefs by graph.playback.state.collectAsStateWithLifecycle()
+        val extras = buildList {
+            add(MenuAction(R.string.sleep_timer) { setsTimer = true })
+            // A live stream has no speed, effects or visualizer.
+            if (!track.isLive) {
+                add(MenuAction(R.string.playback_speed) { setsSpeed = true })
+                add(MenuAction(R.string.equalizer_and_booster) { showsSound = true })
+                add(MenuAction(R.string.rave_mode) { onRave() })
+            }
+            if (track.isDownloadable) {
+                add(
+                    MenuAction(if (prefs.showsVideoClips) R.string.hide_video_clips else R.string.show_video_clips) {
+                        graph.playback.update { it.copy(showsVideoClips = !it.showsVideoClips) }
+                    },
+                )
+            }
+        }
         TrackMenu(track, player, library, extras, tint = Palette.text)
     }
     if (showsSound) SoundSheet(onClose = { showsSound = false })
@@ -230,6 +262,7 @@ private fun Stage(
     player: PlayerViewModel,
     size: Dp,
     isBoosted: Boolean,
+    showsClip: Boolean,
     kick: () -> Float,
 ) {
     val scope = rememberCoroutineScope()
@@ -280,14 +313,96 @@ private fun Stage(
                 scaleX = 1 + 0.05f * kick()
                 scaleY = scaleX
             },
-        ) { MonumentStage(shown, size * 0.96f, isPlaying, isBoosted, kick) }
+        ) {
+            ClipStage(shown, state, player, size * 0.96f, showsClip) {
+                MonumentStage(shown, size * 0.96f, isPlaying, isBoosted, kick)
+            }
+        }
+    }
+}
+
+/** The YouTube clip replaces the cover once its picture is ready; the sound stays the song's. */
+@Composable
+private fun ClipStage(
+    track: Track,
+    state: PlayerState,
+    player: PlayerViewModel,
+    size: Dp,
+    visible: Boolean,
+    fallback: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val clip = remember(track.id) { ClipPlayer(context) }
+    var isShown by remember(track.id) { mutableStateOf(false) }
+    val currentState by rememberUpdatedState(state)
+    val currentPlayer by rememberUpdatedState(player)
+
+    LaunchedEffect(track.id, visible) {
+        if (!visible) {
+            clip.unload()
+            isShown = false
+            return@LaunchedEffect
+        }
+        val url = try {
+            withContext(Dispatchers.IO) { context.graph.clips.manifest(track) }
+        } catch (_: Exception) {
+            null
+        }
+        if (url != null) clip.load(url)
+    }
+    DisposableEffect(track.id) { onDispose { clip.unload() } }
+    LaunchedEffect(track.id, visible) {
+        if (!visible) return@LaunchedEffect
+        while (true) {
+            val ready = clip.isReady
+            val show = ready && !clip.hasEnded
+            if (isShown != show) isShown = show
+            if (ready) clip.sync(currentPlayer.positionMs, currentState.isPlaying, currentState.speed)
+            delay(200)
+        }
+    }
+    val exo = clip.exo
+    if (visible && isShown && exo != null) {
+        Box(Modifier.size(size), Alignment.Center) {
+            Box(
+                Modifier.fillMaxWidth().height(size * 9 / 16).background(Color.Black, RoundedCornerShape(8.dp)),
+                Alignment.Center,
+            ) {
+                AndroidView(
+                    factory = { ctx -> SurfaceView(ctx).apply { setBackgroundColor(android.graphics.Color.BLACK) } },
+                    update = { view -> clip.exo?.setVideoSurfaceView(view) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    } else {
+        fallback()
+    }
+}
+
+/** Shown in place of the progress bar on a live station. */
+@Composable
+private fun LiveBadge() {
+    Row(
+        Modifier.fillMaxWidth().height(44.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).background(Palette.accent, RoundedCornerShape(50)))
+        Text(stringResource(R.string.on_air), color = Palette.accent, style = Type.label(13.sp, FontWeight.Bold))
     }
 }
 
 @Composable
 private fun TitleRow(track: Track, state: PlayerState, library: LibraryViewModel) {
+    val graph = LocalContext.current.graph
     val favorites by library.favorites.collectAsStateWithLifecycle()
-    val isFavorite = favorites.any { it.id == track.id }
+    val radioFavorites by graph.radio.favorites.collectAsStateWithLifecycle()
+    val isFavorite = if (track.isLive) {
+        radioFavorites.any { it.id == RadioID.unwrap(track.id) }
+    } else {
+        favorites.any { it.id == track.id }
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(track.title.uppercase(), style = Type.title2, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -301,7 +416,7 @@ private fun TitleRow(track: Track, state: PlayerState, library: LibraryViewModel
             if (isFavorite) R.string.unlike else R.string.like,
             size = 28.dp,
             tint = if (isFavorite) Palette.accent else Palette.dimmed,
-        ) { library.toggleFavorite(track) }
+        ) { if (track.isLive) graph.radio.toggle(track) else library.toggleFavorite(track) }
     }
 }
 
@@ -375,25 +490,30 @@ private fun SecondaryControls(
     state: PlayerState,
     player: PlayerViewModel,
     isBoosted: Boolean,
+    isLive: Boolean,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
 ) {
     val sound = LocalContext.current.graph.sound
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        Toggle(R.drawable.ic_shuffle, R.string.shuffle, state.isShuffled, player::toggleShuffle)
-        Toggle(
-            if (isBoosted) R.drawable.ic_bolt else R.drawable.ic_bolt_outline,
-            if (isBoosted) R.string.booster_on else R.string.booster_off,
-            isBoosted,
-        ) { sound.update { it.copy(booster = it.booster.toggled()) } }
-        Toggle(R.drawable.ic_lyrics, R.string.lyrics, isOn = false, onClick = onLyrics)
+    Row(Modifier.fillMaxWidth(), if (isLive) Arrangement.End else Arrangement.SpaceBetween) {
+        if (!isLive) {
+            Toggle(R.drawable.ic_shuffle, R.string.shuffle, state.isShuffled, player::toggleShuffle)
+            Toggle(
+                if (isBoosted) R.drawable.ic_bolt else R.drawable.ic_bolt_outline,
+                if (isBoosted) R.string.booster_on else R.string.booster_off,
+                isBoosted,
+            ) { sound.update { it.copy(booster = it.booster.toggled()) } }
+            Toggle(R.drawable.ic_lyrics, R.string.lyrics, isOn = false, onClick = onLyrics)
+        }
         Toggle(R.drawable.ic_queue, R.string.queue, isOn = false, onClick = onQueue)
-        Toggle(
-            if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
-            R.string.repeat,
-            state.repeatMode != Player.REPEAT_MODE_OFF,
-            player::cycleRepeat,
-        )
+        if (!isLive) {
+            Toggle(
+                if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+                R.string.repeat,
+                state.repeatMode != Player.REPEAT_MODE_OFF,
+                player::cycleRepeat,
+            )
+        }
     }
 }
 

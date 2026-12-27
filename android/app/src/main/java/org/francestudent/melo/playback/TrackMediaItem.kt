@@ -5,6 +5,8 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import org.francestudent.melo.data.RadioID
+import org.francestudent.melo.data.RadioRegistry
 import org.francestudent.melo.model.Track
 
 /** Placeholder scheme: the real URL is resolved when the track is about to load. */
@@ -37,10 +39,22 @@ fun Track.toMediaItem(): MediaItem = MediaItem.Builder()
     )
     .build()
 
-/** Adds what ExoPlayer needs to load the item (lost between the app and the service). */
+/**
+ * Adds what ExoPlayer needs to load the item (lost between the app and the service).
+ * YouTube songs are HLS; files and stations are plain streams, sniffed by the player.
+ */
 fun MediaItem.withStreamUri(): MediaItem = buildUpon()
     .setUri("$TRACK_SCHEME://track/$mediaId")
-    .setMimeType(MimeTypes.APPLICATION_M3U8)
+    .apply {
+        when {
+            RadioID.isRadio(mediaId) -> {
+                val station = RadioRegistry.station(RadioID.unwrap(mediaId))
+                if (station?.isHls == true) setMimeType(MimeTypes.APPLICATION_M3U8)
+            }
+            mediaId.startsWith(org.francestudent.melo.model.LOCAL_PREFIX) -> Unit
+            else -> setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+    }
     .build()
 
 fun MediaItem.toTrack() = Track(

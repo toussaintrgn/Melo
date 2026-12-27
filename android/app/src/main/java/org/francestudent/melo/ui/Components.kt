@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import org.francestudent.melo.R
+import org.francestudent.melo.data.PlaylistSummary
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
+import java.io.File
 import kotlin.math.sin
 
 /** Space taken by the floating bars at the bottom: lists scroll behind them. */
@@ -94,10 +96,19 @@ fun Line(text: String, style: TextStyle, modifier: Modifier = Modifier, color: C
 
 @Composable
 fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, filter: ColorFilter? = null) {
+    // A leading slash is a file picked by the user as a playlist cover.
+    val model: Any? = if (url != null && url.startsWith("/")) File(url) else url
     Box(modifier.size(size).background(Palette.elevated), Alignment.Center) {
         Icon(painterResource(R.drawable.ic_music_note), null, Modifier.size(size * 0.4f), Palette.dimmed)
-        AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
+        AsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
     }
+}
+
+/** Cover of a local playlist: the image picked by the user, or the mosaic of its songs. */
+@Composable
+fun PlaylistCover(playlist: PlaylistSummary, size: Dp) {
+    val cover = playlist.coverPath
+    if (cover != null) Artwork(cover, size) else Mosaic(playlist.artworkUrls, size)
 }
 
 /** Cover of a playlist: its first four covers, or only the first one. */
