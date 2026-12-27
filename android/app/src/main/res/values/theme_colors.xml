@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="theme_ic_vinyl_bg">#1A120D</color>
+    <color name="theme_ic_poster_bg">#F4F1E8</color>
+    <color name="theme_ic_arcade_bg">#08061A</color>
+    <color name="theme_ic_aurora_bg">#0A1224</color>
+    <color name="theme_ic_hardtekk_bg">#0A0A0A</color>
+    <color name="theme_ic_whitegirl_bg">#FFE3F1</color>
+    <color name="theme_ic_disco_bg">#170A24</color>
+    <color name="theme_ic_lofi_bg">#1A211E</color>
+</resources>

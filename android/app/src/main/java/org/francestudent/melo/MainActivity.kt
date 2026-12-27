@@ -1,6 +1,7 @@
 package org.francestudent.melo
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -31,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,9 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.first
 import org.francestudent.melo.model.Route
+import org.francestudent.melo.playback.AppShortcuts
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
+import org.francestudent.melo.playback.ShortcutRequest
 import org.francestudent.melo.ui.CatalogScreen
 import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.HomeScreen
@@ -74,13 +79,35 @@ import org.francestudent.melo.ui.glass
 import org.francestudent.melo.ui.rememberNavigator
 
 class MainActivity : ComponentActivity() {
+    /** Set by an app shortcut; consumed once by the Compose content. */
+    private var pendingShortcut by mutableStateOf<ShortcutRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // The theme is always dark: light icons in the system bars.
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
         if (savedInstanceState == null) graph.updates.checkSometimes()
-        setContent { MeloTheme { MeloApp() } }
+        handleIntent(intent)
+        setContent {
+            MeloTheme {
+                MeloApp(pendingShortcut, onShortcutConsumed = { pendingShortcut = null })
+            }
+        }
+    }
+
+    // launchMode singleTask: a shortcut opened while the app runs arrives here.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val request = AppShortcuts.resolve(intent) ?: return
+        pendingShortcut = request
+        // The shortcut must not run again on a configuration change.
+        setIntent(Intent(this, MainActivity::class.java))
     }
 }
 
@@ -95,7 +122,11 @@ private const val PREFS = "melo"
 const val KEY_DISCLAIMER = "disclaimer.accepted"
 
 @Composable
-private fun MeloApp(player: PlayerViewModel = viewModel()) {
+private fun MeloApp(
+    shortcut: ShortcutRequest? = null,
+    onShortcutConsumed: () -> Unit = {},
+    player: PlayerViewModel = viewModel(),
+) {
     val state by player.state.collectAsStateWithLifecycle()
     var isPlayerOpen by rememberSaveable { mutableStateOf(false) }
     val showsPlayer = isPlayerOpen && state.track != null
@@ -108,6 +139,37 @@ private fun MeloApp(player: PlayerViewModel = viewModel()) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var isOnboarded by rememberSaveable { mutableStateOf(preferences.getBoolean(KEY_DISCLAIMER, false)) }
+
+    // One launcher shortcut per playlist, kept up to date with the library.
+    val playlists by library.playlists.collectAsStateWithLifecycle()
+    LaunchedEffect(playlists) { AppShortcuts.update(context, playlists) }
+
+    // Siri / Shortcuts equivalent: liked songs, a playlist, a radio or the library.
+    LaunchedEffect(shortcut, isOnboarded) {
+        val request = shortcut ?: return@LaunchedEffect
+        if (!isOnboarded) return@LaunchedEffect
+        onShortcutConsumed()
+        when (request) {
+            ShortcutRequest.Favorites -> {
+                val tracks = context.graph.library.favorites().first()
+                if (tracks.isEmpty()) navigator.select(Tab.Library) else player.shuffle(tracks)
+            }
+            is ShortcutRequest.Playlist -> {
+                val dao = context.graph.library
+                val tracks = dao.entries(request.playlistId)
+                    .mapNotNull { entry -> dao.track(entry.trackId) }
+                    .distinctBy { it.id }
+                if (tracks.isNotEmpty()) player.play(tracks, 0)
+            }
+            ShortcutRequest.Radio -> {
+                val current = player.state.value.track?.takeIf { !it.isLocal && !it.isLive }
+                val track = current
+                    ?: context.graph.library.allHistory().firstOrNull { !it.track.isLocal && !it.track.isLive }?.track
+                if (track != null) player.startRadio(track) else navigator.select(Tab.Live)
+            }
+            ShortcutRequest.Library -> navigator.select(Tab.Library)
+        }
+    }
 
     if (!isOnboarded) {
         // The first launch stays on the onboarding until the user has seen it.

@@ -74,47 +74,45 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 ### Hors ligne
 
 - [x] Icône sur les titres téléchargés dans les listes
-- [ ] Supprimer en une fois les téléchargements d'une playlist, ou tous les téléchargements
-- [ ] Téléchargement automatique des nouveaux titres d'une playlist
+- [x] Supprimer en une fois les téléchargements d'une playlist, ou tous les téléchargements
+- [x] Téléchargement automatique des nouveaux titres d'une playlist
 - [x] Paroles enregistrées avec les titres téléchargés
 
 ### Import de playlists
 
-- [ ] Remplacer à la main une correspondance
-- [ ] Ajouter à une playlist existante, sans doublon
-- [ ] Synchroniser avec la playlist d'origine
-- [ ] Correspondances mémorisées pour réimporter plus vite
-- [ ] Import qui continue en arrière-plan, avec une notification à la fin
+- [x] Remplacer à la main une correspondance
+- [x] Ajouter à une playlist existante, sans doublon
+- [x] Synchroniser avec la playlist d'origine
+- [x] Correspondances mémorisées pour réimporter plus vite
+- [x] Import qui continue en arrière-plan, avec une notification à la fin
 
 ### Récap d'écoute
 
-- [ ] Récap sur 7 jours, 30 jours, l'année ou depuis le début : top 5, temps d'écoute, heures, série de jours
-- [ ] Comparaison avec la période précédente
-- [ ] Rétrospective de l'année en pages animées, partageable en image
-- [ ] Envoi des écoutes à ListenBrainz
+- [x] Récap sur 7 jours, 30 jours, l'année ou depuis le début : top 5, temps d'écoute, heures, série de jours
+- [x] Comparaison avec la période précédente
+- [x] Rétrospective de l'année en pages animées, partageable en image
+- [x] Envoi des écoutes à ListenBrainz
 
 ### Thèmes et réglages
 
-> Pour l'instant, **Hardtekk** est le seul thème prévu sur Android. Les autres viendront peut-être plus tard.
-
 - [x] Thème **Hardtekk**
 - [x] Réglages de lecture et données (normalisation, fondu, clips, sauvegarde, restauration, recommandations masquées)
-- [ ] Plus tard : les 16 autres thèmes et le choix du thème
-- [ ] Éditeur de thèmes
-- [ ] Partage d'un thème par fichier, lien ou QR code, et galerie de thèmes
-- [ ] Thème automatique selon l'heure
-- [ ] Les 9 icônes d'app, qui peuvent suivre le thème
-- [ ] Choix du mode clair ou sombre (Android suit le téléphone) et de la couleur d'accent
-- [ ] Fond du lecteur, forme des pochettes, densité des listes, mini-lecteur flottant ou ancré
-- [ ] Fonds animés et retours haptiques
-- [ ] Page de réglages complète (choix du thème, fonds, densité…), vidage du cache des images, page « À propos »
+- [x] Autres thèmes que Hardtekk et choix du thème (8 thèmes et 10 thèmes signature)
+- [x] Éditeur de thèmes
+- [x] Partage d'un thème par fichier, lien ou QR code, et galerie de thèmes
+- [x] Thème automatique selon l'heure
+- [x] Les 9 icônes d'app, qui peuvent suivre le thème
+- [x] Choix du mode clair ou sombre (Android suit le téléphone) et de la couleur d'accent
+- [x] Fond du lecteur, forme des pochettes, densité des listes, mini-lecteur flottant ou ancré
+- [x] Fonds animés et retours haptiques
+- [x] Page de réglages complète (choix du thème, fonds, densité…), vidage du cache des images, page « À propos »
 
 ### Widgets et système
 
-- [ ] Widget « En cours de lecture », en plusieurs tailles
-- [ ] Widget « Écoutés récemment »
-- [ ] Équivalent des actions Siri et Raccourcis : lire les titres likés, lire une playlist, lancer une radio
-- [ ] Bouton lecture/pause dans les réglages rapides, équivalent de celui du centre de contrôle
+- [x] Widget « En cours de lecture », en plusieurs tailles
+- [x] Widget « Écoutés récemment »
+- [x] Équivalent des actions Siri et Raccourcis : lire les titres likés, lire une playlist, lancer une radio
+- [x] Bouton lecture/pause dans les réglages rapides, équivalent de celui du centre de contrôle
 
 ### Propre à l'iPhone
 
@@ -144,7 +142,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - `data/` : recherche YouTube Music, flux audio (HLS), base de données Room et import de playlists
 - `offline/` : téléchargements et lecture hors ligne
 - `playback/` : service de lecture en arrière-plan, file d'attente, ordre aléatoire
-- `ui/` : écrans et thème Hardtekk
+- `ui/` : écrans, thèmes et réglages
+- `widget/` : widgets « En cours de lecture » et « Écoutés récemment »
 
 Les tests du parseur utilisent les réponses de `MeloTests/Fixtures`, partagées avec l'app iOS.
 

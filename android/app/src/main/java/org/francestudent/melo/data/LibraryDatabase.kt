@@ -81,6 +81,8 @@ data class PlaylistSummary(
     val details: String? = null,
     val folder: String? = null,
     val coverPath: String? = null,
+    val sourceLink: String? = null,
+    val autoDownload: Boolean = false,
 ) {
     val artworkUrls: List<String> get() = artworks?.lines().orEmpty()
 }
@@ -98,6 +100,7 @@ data class PlayRow(val trackId: String, val playedAt: Long)
 private const val PLAYLIST_COLUMNS = """
     playlists.id, playlists.uuid, playlists.name, playlists.updatedAt, playlists.createdAt,
     playlists.isPinned, playlists.details, playlists.folder, playlists.coverPath,
+    playlists.sourceLink, playlists.autoDownload,
     (SELECT COUNT(*) FROM playlist_entries WHERE playlistId = playlists.id) AS trackCount,
     (SELECT GROUP_CONCAT(artworkUrl, char(10)) FROM (
         SELECT artworkUrl FROM playlist_entries JOIN tracks ON tracks.id = trackId
@@ -191,6 +194,12 @@ interface LibraryDao {
 
     @Query("UPDATE playlists SET sourceLink = :link WHERE id = :id")
     suspend fun setSourceLink(id: Long, link: String?)
+
+    @Query("UPDATE playlists SET autoDownload = :enabled WHERE id = :id")
+    suspend fun setAutoDownload(id: Long, enabled: Boolean)
+
+    @Query("SELECT $PLAYLIST_COLUMNS WHERE playlists.autoDownload = 1")
+    suspend fun autoDownloadPlaylists(): List<PlaylistSummary>
 
     @Query("DELETE FROM playlists WHERE id = :id")
     suspend fun deletePlaylist(id: Long)

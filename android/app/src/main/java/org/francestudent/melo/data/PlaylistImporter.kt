@@ -10,7 +10,15 @@ import org.francestudent.melo.model.Track
 import java.io.IOException
 
 /** An imported track and what was found for it on YouTube Music. */
-data class ImportMatch(val wanted: ImportedTrack, val track: Track?, val score: Double) {
+data class ImportMatch(
+    val wanted: ImportedTrack,
+    val track: Track?,
+    val score: Double,
+    /** The network search failed (not just "nothing found"). */
+    val failed: Boolean = false,
+    /** Reused from [MatchCache]: no search was made. */
+    val fromCache: Boolean = false,
+) {
     val isUnsure get() = track != null && score < TrackMatcher.GOOD_SCORE
 }
 
@@ -25,7 +33,11 @@ sealed interface ImportReading {
 }
 
 /** Reads a playlist from a link or a text, then finds its tracks on YouTube Music. */
-class PlaylistImporter(private val source: InnerTubeClient, private val client: OkHttpClient = Http.client) {
+class PlaylistImporter(
+    private val source: InnerTubeClient,
+    private val client: OkHttpClient = Http.client,
+    private val cache: MatchCache? = null,
+) {
 
     suspend fun read(input: ImportSource): ImportReading = withContext(Dispatchers.IO) {
         val reading = when (input) {
@@ -45,15 +57,45 @@ class PlaylistImporter(private val source: InnerTubeClient, private val client: 
         reading.copy(tracks = reading.tracks.take(MAX_TRACKS))
     }
 
-    /** Best result for [wanted]; throws when the search itself fails. */
+    /**
+     * Best result for [wanted]. A confident match (or a hand-picked one) already in the cache is
+     * reused without searching. A failed search returns a match with `failed = true`.
+     */
     suspend fun match(wanted: ImportedTrack): ImportMatch {
-        // The ISRC points to the exact recording when YouTube Music knows it.
-        wanted.isrc?.let { isrc ->
-            val best = TrackMatcher.best(source.search(isrc, SearchCategory.Songs).tracks, wanted)
-            if (best != null && best.second >= TrackMatcher.GOOD_SCORE) return ImportMatch(wanted, best.first, best.second)
+        cache?.lookup(wanted)?.let { hit -> return ImportMatch(wanted, hit.track, hit.score, fromCache = true) }
+        val result = searchMatch(wanted)
+        if (cache != null && result.track != null && result.score >= TrackMatcher.GOOD_SCORE) {
+            cache.store(result.track, result.score, wanted)
         }
-        val best = TrackMatcher.best(source.search(wanted.searchQuery, SearchCategory.Songs).tracks, wanted)
-        return ImportMatch(wanted, best?.first, best?.second ?: 0.0)
+        return result
+    }
+
+    private suspend fun searchMatch(wanted: ImportedTrack): ImportMatch {
+        try {
+            // The ISRC points to the exact recording when YouTube Music knows it.
+            wanted.isrc?.let { isrc ->
+                val best = TrackMatcher.best(source.search(isrc, SearchCategory.Songs).tracks, wanted)
+                if (best != null && best.second >= TrackMatcher.GOOD_SCORE) return ImportMatch(wanted, best.first, best.second)
+            }
+            val best = TrackMatcher.best(source.search(wanted.searchQuery, SearchCategory.Songs).tracks, wanted)
+            return if (best == null) ImportMatch(wanted, null, 0.0) else ImportMatch(wanted, best.first, best.second)
+        } catch (_: IOException) {
+            return ImportMatch(wanted, null, 0.0, failed = true)
+        } catch (_: DecodingException) {
+            return ImportMatch(wanted, null, 0.0, failed = true)
+        }
+    }
+
+    /**
+     * YouTube Music songs for a manual replacement, best candidates first (ties keep YouTube's order).
+     * An empty [query] searches the original "artist title". Throws when the search fails.
+     */
+    suspend fun candidates(wanted: ImportedTrack, query: String = ""): List<Track> {
+        val text = query.trim()
+        val result = source.search(text.ifEmpty { wanted.searchQuery }, SearchCategory.Songs)
+        return result.tracks.withIndex()
+            .sortedWith(compareByDescending<IndexedValue<Track>> { TrackMatcher.score(it.value, wanted) }.thenBy { it.index })
+            .map { it.value }
     }
 
     private fun PlaylistImportParser.Parsed.toReading() = ImportReading.ToMatch(name, tracks)

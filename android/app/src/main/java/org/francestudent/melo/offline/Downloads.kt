@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.data.Download
@@ -23,6 +24,13 @@ import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+/**
+ * Tracks of [tracks] that an automatic download should start: downloadable ones with no download
+ * row yet. Done, in-progress and failed downloads are left alone (the downloads page retries failures).
+ */
+internal fun autoDownloadCandidates(tracks: List<Track>, states: Map<String, DownloadStatus>): List<Track> =
+    tracks.distinctBy { it.id }.filter { it.isDownloadable && it.id !in states }
 
 /** Requests and removes downloads. WorkManager runs them, even when the app is closed. */
 class Downloads(context: Context, private val library: LibraryDao, private val files: OfflineFiles) {
@@ -51,10 +59,54 @@ class Downloads(context: Context, private val library: LibraryDao, private val f
         }
     }
 
-    suspend fun remove(trackId: String) {
-        work.cancelUniqueWork(workName(trackId))
-        library.deleteDownload(trackId)
-        withContext(Dispatchers.IO) { files.delete(trackId) }
+    suspend fun remove(trackId: String) = removeTracks(listOf(trackId))
+
+    /** Removes several downloads at once: cancels the jobs, forgets the rows and deletes the files. */
+    suspend fun removeTracks(trackIds: Collection<String>) {
+        val unique = trackIds.distinct()
+        if (unique.isEmpty()) return
+        for (id in unique) work.cancelUniqueWork(workName(id))
+        for (id in unique) library.deleteDownload(id)
+        withContext(Dispatchers.IO) { for (id in unique) files.delete(id) }
+    }
+
+    /** Every download, whatever its state (in progress, failed or finished). */
+    suspend fun allDownloads(): List<String> = library.downloads().first().map { it.track.id }
+
+    /** Removes the downloads of every track of the library. */
+    suspend fun removeAll() = removeTracks(allDownloads())
+
+    /** Removes the downloads attached to a playlist. Songs stay in the playlist. */
+    suspend fun removePlaylistDownloads(playlistId: Long) {
+        val trackIds = library.entries(playlistId).map { it.trackId }.toSet()
+        if (trackIds.isEmpty()) return
+        removeTracks(allDownloads().filter { it in trackIds })
+    }
+
+    /**
+     * Downloads the missing tracks of a playlist whose automatic download is on.
+     * Returns how many tracks were requested.
+     */
+    suspend fun syncAutoDownload(playlistId: Long): Int {
+        val playlist = library.playlist(playlistId) ?: return 0
+        if (!playlist.autoDownload) return 0
+        return requestMissingFor(playlistId)
+    }
+
+    /** Same for every playlist with automatic download on. Returns how many tracks were requested. */
+    suspend fun syncAllAutoDownloads(): Int {
+        var total = 0
+        for (playlist in library.autoDownloadPlaylists()) total += requestMissingFor(playlist.id)
+        return total
+    }
+
+    private suspend fun requestMissingFor(playlistId: Long): Int {
+        val tracks = library.entries(playlistId).mapNotNull { library.track(it.trackId) }
+        if (tracks.isEmpty()) return 0
+        val states = library.downloads().first().associate { it.track.id to it.status }
+        val missing = autoDownloadCandidates(tracks, states)
+        if (missing.isNotEmpty()) request(missing)
+        return missing.size
     }
 
     private fun workName(trackId: String) = "download-$trackId"

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_auto_download">Télécharger automatiquement les nouveaux titres</string>
+    <string name="offline_remove_downloads">Supprimer les téléchargements</string>
+    <string name="offline_remove_downloads_question">Supprimer les téléchargements de cette playlist ?</string>
+    <string name="offline_remove_downloads_message">Les titres restent dans la playlist.</string>
+    <string name="offline_remove_all">Tout supprimer</string>
+    <string name="offline_remove_all_question">Supprimer tous les téléchargements ?</string>
+    <string name="offline_remove_all_message">Les titres restent dans tes playlists et tes favoris.</string>
+    <string name="offline_remove_all_confirm">Tout supprimer</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="listenbrainz_title">ListenBrainz</string>
+    <string name="listenbrainz_account">Account</string>
+    <string name="listenbrainz_pending">Pending listens</string>
+    <string name="listenbrainz_send_now">Send now</string>
+    <string name="listenbrainz_disconnect">Disconnect</string>
+    <string name="listenbrainz_footer">A track is sent after half of its length or 4 minutes of listening. Radio stations are not sent.</string>
+    <string name="listenbrainz_token">User token</string>
+    <string name="listenbrainz_get_token">Get my token</string>
+    <string name="listenbrainz_login_footer">ListenBrainz keeps the history of your listens for free. The title, artist and time of each listen are sent to it. The token stays in the private storage of the app.</string>
+    <string name="listenbrainz_connect">Connect</string>
+    <string name="listenbrainz_invalid_token">This token is not valid.</string>
+    <string name="listenbrainz_error_connection">No internet connection.</string>
+    <string name="listenbrainz_error_timeout">The server takes too long to answer.</string>
+    <string name="listenbrainz_error_http">The service answered with an error (%1$d).</string>
+    <string name="listenbrainz_error_decoding">The service answer could not be read. An update of Melo may be needed.</string>
+    <string name="listenbrainz_not_connected">Not connected</string>
+</resources>

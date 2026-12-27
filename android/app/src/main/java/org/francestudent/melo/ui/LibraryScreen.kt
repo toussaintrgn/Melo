@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import org.francestudent.melo.R
 import org.francestudent.melo.data.DownloadStatus
 import org.francestudent.melo.data.PlaylistSummary
@@ -68,6 +70,7 @@ import java.time.ZoneId
 
 const val FAVORITES = "favorites"
 private const val HISTORY = "history"
+private const val RECAP = "recap"
 private const val DOWNLOADS = "downloads"
 const val IMPORT = "import"
 const val SMART = "smart"
@@ -112,7 +115,8 @@ fun LibraryPage(
             SMART -> SmartPlaylistsPage(library, player, playing, onBack)
             LOCAL -> LocalFilesPage(library, player, playing, onBack)
             BLIND -> BlindTestPage(library, player, playing, onBack)
-            SETTINGS_PAGE -> SettingsPage(library, onBack)
+            SETTINGS_PAGE -> SettingsPage(library, onBack, player)
+            RECAP -> RecapScreen(onBack, player)
             else -> PlaylistPage(page.removePrefix(PLAYLIST).toLong(), library, player, playing, onBack)
         }
     }
@@ -219,6 +223,9 @@ private fun LibraryHome(
             }
             CollectionRow(stringResource(R.string.downloads), trackCount(downloads.size), { onOpen(DOWNLOADS) }) {
                 SymbolArtwork(R.drawable.ic_download, 52.dp)
+            }
+            CollectionRow(stringResource(R.string.recap_title), stringResource(R.string.recap_top_tracks), { onOpen(RECAP) }) {
+                SymbolArtwork(R.drawable.ic_recap_sun, 52.dp, Palette.second)
             }
             Row(
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp),
@@ -733,8 +740,32 @@ private fun DownloadList(library: LibraryViewModel, player: PlayerViewModel, pla
     val ready = downloads.filter { it.status == DownloadStatus.Done }.map { it.track }
     val size by produceState(0L, ready.size, downloads.size) { value = library.offlineSize() }
     var wifiOnly by remember { mutableStateOf(library.wifiOnly) }
+    var confirmsRemoveAll by remember { mutableStateOf(false) }
+    val graph = LocalContext.current.graph
+    val scope = rememberCoroutineScope()
 
-    BackBar(onBack)
+    if (confirmsRemoveAll) {
+        AlertDialog(
+            onDismissRequest = { confirmsRemoveAll = false },
+            title = { Text(stringResource(R.string.offline_remove_all_question)) },
+            text = { Text(stringResource(R.string.offline_remove_all_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmsRemoveAll = false
+                        scope.launch { graph.downloads.removeAll() }
+                    },
+                ) { Text(stringResource(R.string.offline_remove_all_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmsRemoveAll = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    BackBar(onBack) {
+        if (downloads.isNotEmpty()) {
+            GlassButton(R.drawable.ic_delete, R.string.offline_remove_all) { confirmsRemoveAll = true }
+        }
+    }
     LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
         item {
             LargeTitle(stringResource(R.string.downloads))

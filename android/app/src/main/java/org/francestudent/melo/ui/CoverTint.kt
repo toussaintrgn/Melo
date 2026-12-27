@@ -27,7 +27,7 @@ fun CoverTint(url: String?) {
     val color by produceState(Color.Transparent, url) {
         val request = ImageRequest.Builder(context).data(url).size(32).allowHardware(false).build()
         val image = context.imageLoader.execute(request).image
-        value = image?.let { readable(it.toBitmap().scale(1, 1).getPixel(0, 0)) } ?: Color.Transparent
+        value = image?.let { readableTint(it.toBitmap().scale(1, 1).getPixel(0, 0)) } ?: Color.Transparent
     }
     val shown by animateColorAsState(color, label = "tint")
     Spacer(
@@ -38,7 +38,7 @@ fun CoverTint(url: String?) {
 }
 
 /** The average of a cover is often too dark or too grey. */
-private fun readable(color: Int): Color {
+internal fun readableTint(color: Int): Color {
     val hsl = FloatArray(3)
     ColorUtils.colorToHSL(color, hsl)
     if (hsl[1] > 0.08f) hsl[1] = hsl[1].coerceAtLeast(0.45f)

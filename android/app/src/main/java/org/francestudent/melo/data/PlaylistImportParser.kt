@@ -30,6 +30,9 @@ sealed interface ImportSource {
     data class SoundCloud(val url: String) : ImportSource
     data class Text(val text: String) : ImportSource
 
+    /** A real link (not a pasted list of titles): it can be stored to synchronise the playlist later. */
+    val isLink: Boolean get() = this !is Text
+
     companion object {
         /** Null when there is nothing to read; anything that is not a known link is a text list. */
         fun detect(input: String): ImportSource? {

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="play_favorites"
+        android:enabled="true"
+        android:icon="@drawable/ic_heart"
+        android:shortcutShortLabel="@string/action_shortcut_favorites_short"
+        android:shortcutLongLabel="@string/action_shortcut_favorites_long"
+        android:shortcutDisabledMessage="@string/action_shortcut_disabled">
+        <intent
+            android:action="org.francestudent.melo.action.PLAY_FAVORITES"
+            android:data="melo://favorites"
+            android:targetPackage="org.francestudent.melo"
+            android:targetClass="org.francestudent.melo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_library"
+        android:enabled="true"
+        android:icon="@drawable/ic_playlist"
+        android:shortcutShortLabel="@string/action_shortcut_playlist_short"
+        android:shortcutLongLabel="@string/action_shortcut_playlist_long"
+        android:shortcutDisabledMessage="@string/action_shortcut_disabled">
+        <intent
+            android:action="org.francestudent.melo.action.OPEN_LIBRARY"
+            android:data="melo://library"
+            android:targetPackage="org.francestudent.melo"
+            android:targetClass="org.francestudent.melo.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="start_radio"
+        android:enabled="true"
+        android:icon="@drawable/ic_radio"
+        android:shortcutShortLabel="@string/action_shortcut_radio_short"
+        android:shortcutLongLabel="@string/action_shortcut_radio_long"
+        android:shortcutDisabledMessage="@string/action_shortcut_disabled">
+        <intent
+            android:action="org.francestudent.melo.action.OPEN_RADIO"
+            android:data="melo://radio"
+            android:targetPackage="org.francestudent.melo"
+            android:targetClass="org.francestudent.melo.MainActivity" />
+    </shortcut>
+</shortcuts>

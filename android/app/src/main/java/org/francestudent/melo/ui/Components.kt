@@ -37,6 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlin.math.max
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -75,18 +83,42 @@ fun Modifier.pressable(
     val source = remember { MutableInteractionSource() }
     val isPressed by source.collectIsPressedAsState()
     val amount by animateFloatAsState(if (isPressed) 1f else 0f, label = "press")
+    val haptic = LocalHapticFeedback.current
     graphicsLayer {
         scaleX = 1 - (1 - scale) * amount
         scaleY = scaleX
         alpha = 1 - 0.2f * amount
-    }.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    }.clickable(source, indication = null, enabled = enabled, role = Role.Button) {
+        if (Appearance.hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+    }
 }
 
-/** Square panel with a thin outline. */
-fun Modifier.panel(fill: Color = Palette.surface, isHighlighted: Boolean = false): Modifier = this
-    .background(fill)
-    .background(if (isHighlighted) Palette.wash else Color.Transparent)
-    .border(1.dp, if (isHighlighted) Palette.accent else Palette.outline)
+/** Panel of the current theme: rounded or cut corners, outline width, optional hard ink shadow. */
+fun Modifier.panel(fill: Color = Palette.surface, isHighlighted: Boolean = false): Modifier = composed {
+    val look = Appearance.look
+    val shape = look.panel.shape()
+    val border = if (isHighlighted) Palette.accent else Palette.outline
+    this
+        .drawBehind {
+            if (look.hasHardShadow) {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                translate(left = 4.dp.toPx(), top = 4.dp.toPx()) { drawOutline(outline, Palette.outline) }
+            }
+        }
+        .background(fill, shape)
+        .background(if (isHighlighted) Palette.wash else Color.Transparent, shape)
+        .border(look.outlineWidth.dp, border, shape)
+}
+
+/** Shape of a cover, following the theme or the user's choice. */
+@Composable
+fun artworkShape(size: Dp): Shape = when (Appearance.artworkCorners) {
+    ArtworkCornerStyle.Theme -> Appearance.look.artworkShape(size)
+    ArtworkCornerStyle.Rounded -> RoundedCornerShape(maxOf(8.dp, size * 0.14f))
+    ArtworkCornerStyle.Square -> RoundedCornerShape(2.dp)
+    ArtworkCornerStyle.Circle -> CircleShape
+}
 
 /** Text on one line, cut with an ellipsis. */
 @Composable
@@ -98,7 +130,8 @@ fun Line(text: String, style: TextStyle, modifier: Modifier = Modifier, color: C
 fun Artwork(url: String?, size: Dp, modifier: Modifier = Modifier, filter: ColorFilter? = null) {
     // A leading slash is a file picked by the user as a playlist cover.
     val model: Any? = if (url != null && url.startsWith("/")) File(url) else url
-    Box(modifier.size(size).background(Palette.elevated), Alignment.Center) {
+    val shape = artworkShape(size)
+    Box(modifier.size(size).clip(shape).background(Palette.elevated), Alignment.Center) {
         Icon(painterResource(R.drawable.ic_music_note), null, Modifier.size(size * 0.4f), Palette.dimmed)
         AsyncImage(model, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
     }
@@ -115,9 +148,11 @@ fun PlaylistCover(playlist: PlaylistSummary, size: Dp) {
 @Composable
 fun Mosaic(urls: List<String>, size: Dp, modifier: Modifier = Modifier, filter: ColorFilter? = null) {
     if (urls.size < 4) return Artwork(urls.firstOrNull(), size, modifier, filter)
-    Column(modifier.size(size)) {
-        for (row in urls.take(4).chunked(2)) {
-            Row { for (url in row) Artwork(url, size / 2, filter = filter) }
+    Box(modifier.size(size).clip(artworkShape(size))) {
+        Column {
+            for (row in urls.take(4).chunked(2)) {
+                Row { for (url in row) Artwork(url, size / 2, filter = filter) }
+            }
         }
     }
 }
@@ -125,7 +160,7 @@ fun Mosaic(urls: List<String>, size: Dp, modifier: Modifier = Modifier, filter: 
 /** Square with an icon, used by the collections without a cover. */
 @Composable
 fun SymbolArtwork(@DrawableRes icon: Int, size: Dp, color: Color = Palette.accent) {
-    Box(Modifier.size(size).background(Palette.elevated), Alignment.Center) {
+    Box(Modifier.size(size).clip(Appearance.look.tile.shape()).background(Palette.elevated), Alignment.Center) {
         Icon(painterResource(icon), null, Modifier.size(size * 0.5f), color)
     }
 }
@@ -156,12 +191,14 @@ fun MeloButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val shape = Appearance.look.control.shape()
     Row(
         modifier
             .pressable(0.97f, enabled, onClick)
             .alpha(if (enabled) 1f else 0.5f)
+            .clip(shape)
             .background(if (primary) Palette.fill else Palette.elevated)
-            .border(1.dp, Palette.outline)
+            .border(1.dp, Palette.outline, shape)
             .heightIn(min = 48.dp)
             .padding(horizontal = 14.dp),
         Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -174,11 +211,13 @@ fun MeloButton(
 
 @Composable
 fun Chip(@StringRes label: Int, isSelected: Boolean, onClick: () -> Unit) {
+    val shape = Appearance.look.control.shape()
     Box(
         Modifier
             .pressable(onClick = onClick)
+            .clip(shape)
             .background(if (isSelected) Palette.fill else Palette.elevated)
-            .border(1.dp, Palette.outline)
+            .border(1.dp, Palette.outline, shape)
             .heightIn(min = 36.dp)
             .padding(horizontal = 14.dp),
         Alignment.Center,
@@ -189,7 +228,7 @@ fun Chip(@StringRes label: Int, isSelected: Boolean, onClick: () -> Unit) {
 @Composable
 fun BigPlayButton(isPlaying: Boolean, size: Dp = 56.dp, enabled: Boolean = true, onClick: () -> Unit) {
     Box(
-        Modifier.pressable(enabled = enabled, onClick = onClick).size(size).background(Palette.fill),
+        Modifier.pressable(enabled = enabled, onClick = onClick).size(size).clip(Appearance.look.play.shape()).background(Palette.fill),
         Alignment.Center,
     ) {
         Icon(
@@ -204,7 +243,8 @@ fun BigPlayButton(isPlaying: Boolean, size: Dp = 56.dp, enabled: Boolean = true,
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: Pair<Int, () -> Unit>? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Line(title.uppercase(), Type.title3, Modifier.weight(1f).semantics { heading() })
+        val headingText = if (Appearance.look.uppercasesHeadings) title.uppercase() else title
+        Line(headingText, Type.title3, Modifier.weight(1f).semantics { heading() })
         if (action != null) {
             Text(
                 stringResource(action.first),
@@ -220,7 +260,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: Pair<Int
 @Composable
 fun LargeTitle(title: String, modifier: Modifier = Modifier) {
     Line(
-        title,
+        if (Appearance.look.uppercasesHeadings) title.uppercase() else title,
         Type.heading(37.4.sp),
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
     )
@@ -289,21 +329,24 @@ fun TrackRow(
     note: String? = null,
     trailing: @Composable () -> Unit,
 ) {
+    val density = Appearance.listDensity
+    val artworkSize = density.artworkSize
+    val rowPadding = density.rowPadding
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .padding(start = 16.dp, end = 8.dp, top = rowPadding, bottom = rowPadding)
             .background(if (isCurrent) Palette.wash else Color.Transparent)
-            .padding(vertical = 4.dp),
+            .padding(vertical = rowPadding),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
         SelectionBar(isCurrent)
         Box(contentAlignment = Alignment.Center) {
-            Artwork(track.artworkUrl, 52.dp)
+            Artwork(track.artworkUrl, artworkSize)
             if (isCurrent) {
-                Spacer(Modifier.size(52.dp).background(Color.Black.copy(alpha = 0.4f)))
+                Spacer(Modifier.size(artworkSize).background(Color.Black.copy(alpha = 0.4f)))
                 NowPlayingIndicator(isPlaying)
             }
         }

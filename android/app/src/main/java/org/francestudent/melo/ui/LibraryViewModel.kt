@@ -25,11 +25,15 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.R
 import org.francestudent.melo.data.BackupSummary
+import org.francestudent.melo.data.DecodingException
+import org.francestudent.melo.data.ImportBackground
 import org.francestudent.melo.data.ImportMatch
+import org.francestudent.melo.data.ImportPlanner
 import org.francestudent.melo.data.ImportReading
 import org.francestudent.melo.data.ImportSource
 import org.francestudent.melo.data.ImportedTrack
 import org.francestudent.melo.data.LibraryOrder
+import org.francestudent.melo.data.MatchCache
 import org.francestudent.melo.data.MeloBackupManager
 import org.francestudent.melo.data.PlaylistImporter
 import org.francestudent.melo.data.PlaylistItem
@@ -49,17 +53,46 @@ sealed interface ImportState {
     data object Reading : ImportState
     data class Matching(val done: Int, val total: Int) : ImportState
 
-    /** [name] is null when the source has none (text list). */
-    data class Preview(val name: String?, val matches: List<ImportMatch>) : ImportState
+    /**
+     * [name] is null when the source has none (text list).
+     * [sourceLink] is the link to keep on the playlist so it can be synchronised later.
+     */
+    data class Preview(
+        val name: String?,
+        val matches: List<ImportMatch>,
+        val sourceLink: String? = null,
+    ) : ImportState
+
+    /** Sent to WorkManager: the notification tells the user when it is done. */
+    data object Background : ImportState
+}
+
+/** Progress and result of a playlist synchronisation with its source link. */
+sealed interface SyncState {
+    data object Idle : SyncState
+
+    data class Running(val playlistId: Long, val name: String, val done: Int = 0, val total: Int = 0) : SyncState
+
+    data class Finished(
+        val playlistId: Long,
+        val name: String,
+        val added: Int,
+        val found: Int,
+        val total: Int,
+    ) : SyncState
+
+    data class Failed(val playlistId: Long, val name: String, @StringRes val error: Int) : SyncState
 }
 
 /** Likes, playlists, history, downloads, local files, backup and playlist import. */
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
     private val graph = application.graph
     private val library = graph.library
-    private val importer = PlaylistImporter(graph.innerTube)
+    private val cache = MatchCache.forContext(application)
+    private val importer = PlaylistImporter(graph.innerTube, cache = cache)
     private val backup = MeloBackupManager(application, library)
     private var importJob: Job? = null
+    private var syncJob: Job? = null
     private val orderPreferences = application.getSharedPreferences("library", Application.MODE_PRIVATE)
 
     val favorites = library.favorites().asState()
@@ -76,6 +109,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private val _importState = MutableStateFlow<ImportState>(ImportState.Input())
     val importState: StateFlow<ImportState> = _importState.asStateFlow()
+
+    private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
+    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     private fun <T> Flow<List<T>>.asState(): StateFlow<List<T>> =
         stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -99,9 +135,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     // Playlists
 
-    fun createPlaylist(name: String, tracks: List<Track> = emptyList()) = launch { library.createPlaylist(name, tracks) }
+    fun createPlaylist(name: String, tracks: List<Track> = emptyList()) = launch {
+        library.createPlaylist(name, tracks)
+        graph.downloads.syncAllAutoDownloads()
+    }
 
-    fun addToPlaylist(id: Long, tracks: List<Track>) = launch { library.addToPlaylist(id, tracks) }
+    fun addToPlaylist(id: Long, tracks: List<Track>) = launch {
+        library.addToPlaylist(id, tracks)
+        graph.downloads.syncAutoDownload(id)
+    }
 
     fun renamePlaylist(id: Long, name: String) = launch { library.renamePlaylist(id, name) }
 
@@ -234,50 +276,189 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         importJob?.cancel()
         _importState.value = ImportState.Reading
         importJob = viewModelScope.launch {
+            val link = input.trim().takeIf { source.isLink }
             _importState.value = try {
                 when (val reading = importer.read(source)) {
-                    is ImportReading.Playable -> ImportState.Preview(
-                        reading.name,
-                        reading.tracks.map { ImportMatch(ImportedTrack(it.title, it.artistName), it, 1.0) },
-                    )
-                    is ImportReading.ToMatch -> ImportState.Preview(reading.name, matchAll(reading.tracks))
+                    is ImportReading.Playable -> {
+                        cache.persistQuietly()
+                        ImportState.Preview(
+                            reading.name,
+                            reading.tracks.map { ImportMatch(ImportedTrack(it.title, it.artistName), it, 1.0) },
+                            link,
+                        )
+                    }
+                    is ImportReading.ToMatch -> {
+                        val matches = matchAll(reading.tracks) { done, total ->
+                            _importState.value = ImportState.Matching(done, total)
+                        }
+                        cache.persistQuietly()
+                        ImportState.Preview(reading.name, matches, link)
+                    }
                 }
             } catch (_: PlaylistNotFoundException) {
                 ImportState.Input(R.string.import_not_found)
             } catch (_: IOException) {
                 ImportState.Input(R.string.import_failed)
+            } catch (_: DecodingException) {
+                ImportState.Input(R.string.import_failed)
             }
         }
     }
 
-    /** A few searches at a time; a failed one does not stop the others. */
-    private suspend fun matchAll(tracks: List<ImportedTrack>): List<ImportMatch> = coroutineScope {
+    /**
+     * A few searches at a time; a failed search marks its match as failed and does not stop the
+     * others. Throws when every single search failed (and no match came from the cache).
+     */
+    private suspend fun matchAll(
+        tracks: List<ImportedTrack>,
+        onProgress: (Int, Int) -> Unit,
+    ): List<ImportMatch> = coroutineScope {
         val slots = Semaphore(PARALLEL_SEARCHES)
         val done = AtomicInteger()
-        val failures = AtomicInteger()
-        _importState.value = ImportState.Matching(0, tracks.size)
+        onProgress(0, tracks.size)
         val matches = tracks.map { wanted ->
             async {
                 slots.withPermit {
                     val match = try {
                         importer.match(wanted)
                     } catch (_: IOException) {
-                        failures.incrementAndGet()
-                        ImportMatch(wanted, null, 0.0)
+                        ImportMatch(wanted, null, 0.0, failed = true)
+                    } catch (_: DecodingException) {
+                        ImportMatch(wanted, null, 0.0, failed = true)
                     }
-                    _importState.value = ImportState.Matching(done.incrementAndGet(), tracks.size)
+                    onProgress(done.incrementAndGet(), tracks.size)
                     match
                 }
             }
         }.awaitAll()
-        if (failures.get() == tracks.size) throw IOException("Every search failed")
+        if (matches.isNotEmpty() && matches.all { it.track == null && it.failed }) {
+            throw IOException("Every search failed")
+        }
         matches
+    }
+
+    /** Hand-picked replacement for the row at [index] of the preview; remembered for next imports. */
+    fun replaceMatch(index: Int, track: Track) {
+        val preview = _importState.value as? ImportState.Preview ?: return
+        val match = preview.matches.getOrNull(index) ?: return
+        val updated = preview.matches.toMutableList()
+        updated[index] = ImportMatch(match.wanted, track, 1.0, failed = false, fromCache = false)
+        _importState.value = preview.copy(matches = updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            cache.store(track, 1.0, match.wanted)
+            cache.persist()
+        }
+    }
+
+    /** YouTube Music candidates for the manual replacement of the preview row at [index]. */
+    suspend fun importCandidates(index: Int, query: String): List<Track> {
+        val preview = _importState.value as? ImportState.Preview ?: return emptyList()
+        val match = preview.matches.getOrNull(index) ?: return emptyList()
+        return withContext(Dispatchers.IO) { importer.candidates(match.wanted, query) }
+    }
+
+    /** Track ids already in a playlist, used to preview how many imported tracks are new. */
+    suspend fun playlistTrackIds(id: Long): Set<String> = withContext(Dispatchers.IO) {
+        library.entries(id).map { it.trackId }.toSet()
+    }
+
+    /**
+     * Saves a preview: a new playlist (with its source link) or only the missing tracks of an
+     * existing playlist, without duplicates. [onDone] runs on the main thread.
+     */
+    fun saveImported(
+        name: String,
+        tracks: List<Track>,
+        targetId: Long?,
+        sourceLink: String?,
+        onDone: () -> Unit = {},
+    ) {
+        val cleanName = name.trim().ifEmpty { getApplication<Application>().getString(R.string.imported_playlist) }.take(100)
+        val link = sourceLink?.trim()?.takeIf { it.isNotEmpty() }
+        launch {
+            if (targetId != null && library.playlist(targetId) != null) {
+                val existing = library.entries(targetId).map { it.trackId }.toSet()
+                val missing = ImportPlanner.missingTracks(tracks, existing)
+                if (missing.isNotEmpty()) library.addToPlaylist(targetId, missing)
+                if (link != null) library.setSourceLink(targetId, link)
+                graph.downloads.syncAutoDownload(targetId)
+            } else {
+                val id = library.createPlaylist(cleanName, tracks, sourceLink = link)
+                graph.downloads.syncAutoDownload(id)
+            }
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    /** Hands the import to WorkManager; a notification tells the user when it is done. */
+    fun startBackgroundImport(input: String) {
+        if (ImportSource.detect(input) == null) return
+        importJob?.cancel(CancellationException("Sent to background import"))
+        ImportBackground.start(getApplication<Application>(), input)
+        _importState.value = ImportState.Background
+    }
+
+    /**
+     * Re-reads the original playlist of playlist [id] and adds only the tracks that are not in
+     * it yet (no duplicates). Progress and result are published in [syncState].
+     */
+    fun syncPlaylist(id: Long) {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
+            val playlist = library.playlist(id)
+            val link = playlist?.sourceLink
+            val name = playlist?.name.orEmpty()
+            val source = link?.let { ImportSource.detect(it) }
+            if (playlist == null || link == null || source == null) {
+                _syncState.value = SyncState.Failed(id, name, R.string.import_sync_no_source)
+                return@launch
+            }
+            _syncState.value = SyncState.Running(id, name)
+            try {
+                val reading = importer.read(source)
+                val incoming: List<Track>
+                val total: Int
+                when (reading) {
+                    is ImportReading.Playable -> {
+                        incoming = reading.tracks
+                        total = reading.tracks.size
+                    }
+                    is ImportReading.ToMatch -> {
+                        total = reading.tracks.size
+                        val matches = matchAll(reading.tracks) { done, count ->
+                            _syncState.value = SyncState.Running(id, name, done, count)
+                        }
+                        incoming = ImportPlanner.matchedTracks(matches)
+                    }
+                }
+                cache.persistQuietly()
+                val existing = library.entries(id).map { it.trackId }.toSet()
+                val missing = ImportPlanner.missingTracks(incoming, existing)
+                if (missing.isNotEmpty()) library.addToPlaylist(id, missing)
+                library.setSourceLink(id, link)
+                graph.downloads.syncAutoDownload(id)
+                _syncState.value = SyncState.Finished(id, name, added = missing.size, found = incoming.size, total = total)
+            } catch (_: PlaylistNotFoundException) {
+                _syncState.value = SyncState.Failed(id, name, R.string.import_not_found)
+            } catch (_: IOException) {
+                _syncState.value = SyncState.Failed(id, name, R.string.import_failed)
+            } catch (_: DecodingException) {
+                _syncState.value = SyncState.Failed(id, name, R.string.import_failed)
+            }
+        }
+    }
+
+    fun clearSyncState() {
+        _syncState.value = SyncState.Idle
     }
 
     fun resetImport() {
         importJob?.cancel(CancellationException("Import closed"))
         _importState.value = ImportState.Input()
     }
+
+    /** The cache exists to save searches: a failed write never fails an import. */
+    private suspend fun MatchCache.persistQuietly() = withContext(Dispatchers.IO) { persist() }
 
     private fun launch(action: suspend () -> Unit) {
         viewModelScope.launch { action() }
@@ -287,4 +468,3 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         const val PARALLEL_SEARCHES = 4
     }
 }
-

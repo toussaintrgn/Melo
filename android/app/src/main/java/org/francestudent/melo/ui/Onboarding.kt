@@ -140,20 +140,7 @@ private fun Notice() {
 @Composable
 private fun ThemeStep() {
     StepTitle(R.string.choose_theme, R.string.choose_theme_help)
-    Column(
-        Modifier.fillMaxWidth().border(1.dp, Palette.accent).panel().padding(16.dp),
-        Arrangement.spacedBy(10.dp),
-        Alignment.CenterHorizontally,
-    ) {
-        MonumentEmblem(104.dp)
-        Text(stringResource(R.string.theme_hardtekk).uppercase(), style = Type.title2)
-        Text(
-            stringResource(R.string.theme_hardtekk_help),
-            color = Palette.textSecondary,
-            style = Type.body(13.sp),
-            textAlign = TextAlign.Center,
-        )
-    }
+    SkinPickerGrid(Modifier.fillMaxWidth())
 }
 
 @Composable

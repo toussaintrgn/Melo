@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_tile_label">Lecture</string>
+    <string name="action_tile_play">Lire</string>
+    <string name="action_tile_pause">Pause</string>
+    <string name="action_shortcut_favorites_short">Titres likés</string>
+    <string name="action_shortcut_favorites_long">Lire mes titres likés</string>
+    <string name="action_shortcut_playlist_short">Playlist</string>
+    <string name="action_shortcut_playlist_long">Lire une playlist</string>
+    <string name="action_shortcut_radio_short">Radio</string>
+    <string name="action_shortcut_radio_long">Lancer une radio</string>
+    <string name="action_shortcut_disabled">Indisponible pour le moment</string>
+</resources>

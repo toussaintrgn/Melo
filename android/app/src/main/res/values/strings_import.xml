@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_destination">Destination</string>
+    <string name="import_new_playlist">New playlist</string>
+    <string name="import_selected_count">%1$d songs found of %2$d · %3$d selected</string>
+    <string name="import_cached">%1$d already known (no search)</string>
+    <string name="import_choose_other">Choose another song</string>
+    <string name="import_replace_title">Choose the song</string>
+    <string name="import_searched">Searched: %1$s</string>
+    <string name="import_other_search">Other search</string>
+    <string name="import_search_failed">Search failed. Check your connection.</string>
+    <string name="import_no_result">No result.</string>
+    <string name="import_network_error">Network error</string>
+    <string name="import_save_create">Create the playlist (%1$d)</string>
+    <string name="import_save_add">Add %1$d songs</string>
+    <string name="import_save_add_skipped">Add %1$d songs (%2$d already there)</string>
+    <string name="import_background">Import in the background</string>
+    <string name="import_background_running">Import in the background… A notification will tell you when it is done.</string>
+    <string name="import_background_done_title">Import finished</string>
+    <string name="import_background_done">“%1$s”: %2$d songs found of %3$d.</string>
+    <string name="import_background_added">%1$d songs added to “%2$s”</string>
+    <string name="import_background_failed_title">Import failed</string>
+    <string name="import_background_failed">“%1$s” could not be imported. Check your connection.</string>
+    <string name="import_channel_name">Playlist imports</string>
+    <string name="import_sync_no_source">This playlist has no source link.</string>
+    <string name="import_sync_running">Synchronising “%1$s”…</string>
+    <string name="import_sync_done">%1$d new songs added</string>
+    <string name="import_sync_none">Already up to date</string>
+    <string name="import_sync_failed">Synchronisation failed. Check your connection.</string>
+    <string name="import_sync">Synchronise with the source</string>
+</resources>

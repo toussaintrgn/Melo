@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_playing_name">Now playing</string>
+    <string name="widget_now_playing_description">The current track, its cover and the playback controls.</string>
+    <string name="widget_recents_name">Recently played</string>
+    <string name="widget_recents_description">Play one of your last tracks with one tap.</string>
+    <string name="widget_status_playing">Now playing</string>
+    <string name="widget_status_paused">Last track</string>
+    <string name="widget_empty_title">Nothing played yet</string>
+    <string name="widget_empty_subtitle">Play a track in Melo</string>
+    <string name="widget_recents_title">Recently played</string>
+    <string name="widget_action_play">Play</string>
+    <string name="widget_action_pause">Pause</string>
+    <string name="widget_action_next">Next</string>
+    <string name="widget_action_previous">Previous</string>
+</resources>

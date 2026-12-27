@@ -39,12 +39,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.MainActivity
 import org.francestudent.melo.R
+import org.francestudent.melo.data.ListenBrainzScrobbler
+import org.francestudent.melo.data.ListeningProgress
 import org.francestudent.melo.data.RadioDirectory
 import org.francestudent.melo.data.RadioID
 import org.francestudent.melo.data.RadioRegistry
 import org.francestudent.melo.data.StreamUnavailableException
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.LOCAL_PREFIX
+import org.francestudent.melo.model.Track
+import org.francestudent.melo.widget.MeloWidgets
 import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.max
@@ -64,6 +68,7 @@ class PlaybackService : MediaSessionService() {
     @Volatile private var radioFavorites: Set<String> = emptySet()
     private var shownLike: Pair<String, Boolean>? = null
     private var customLayout: List<CommandButton> = emptyList()
+    private var listening: ListeningProgress? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -80,6 +85,7 @@ class PlaybackService : MediaSessionService() {
         })
         scope.launch {
             restoreQueue(player)
+            updateWidget(player)
             keepQueueSaved(player)
         }
         scope.launch { applySleepTimer(player) }
@@ -233,6 +239,7 @@ class PlaybackService : MediaSessionService() {
             val isLive = track.isLive
             val durationSeconds = player.duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { it / 1000.0 }
             val time = player.currentPosition / 1000.0
+            trackListening(player, track, time, durationSeconds)
             val boosted = graph.sound.setup.value.booster.isActive
             val loudness = if (isLive || track.isLocal) {
                 null
@@ -259,6 +266,25 @@ class PlaybackService : MediaSessionService() {
             if (nextId == track.id || RadioID.isRadio(nextId)) continue
             startOverlap(player, durationSeconds - time)
         }
+    }
+
+    /** Counts the time really listened to and sends the play to ListenBrainz once the track is complete. */
+    private fun trackListening(player: ExoPlayer, track: Track, time: Double, durationSeconds: Double?) {
+        if (track.isLive) return
+        if (listening?.itemID != track.id) listening = ListeningProgress(track.id)
+        val progress = listening ?: return
+        if (!player.isPlaying) return
+        progress.advance(time)
+        val startedAt = progress.takeCompletion(durationSeconds) ?: return
+        ListenBrainzScrobbler.recordPlay(this, track, startedAt)
+    }
+
+    /** Redraws the now playing widget with the current track and state. */
+    private fun updateWidget(player: ExoPlayer) {
+        val track = player.currentMediaItem?.toTrack()
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        val elapsed = player.currentPosition.takeIf { it > 0 } ?: 0L
+        MeloWidgets.updateNowPlaying(this, track, player.isPlaying, elapsed, duration)
     }
 
     /** Starts the next track over the end of this one: the old track finishes on a second player. */
@@ -351,6 +377,8 @@ class PlaybackService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             isLogged = false
+            listening = null
+            updateWidget(player)
             if (player.isPlaying) logPlay()
         }
 
@@ -359,7 +387,10 @@ class PlaybackService : MediaSessionService() {
             val track = player.currentMediaItem?.toTrack() ?: return
             if (track.isLive || isLogged) return
             isLogged = true
-            scope.launch { graph.library.recordPlay(track) }
+            scope.launch {
+                graph.library.recordPlay(track)
+                MeloWidgets.refreshAll(this@PlaybackService)
+            }
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -370,6 +401,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateWidget(player)
             if (!isPlaying) {
                 stopOutgoing()
                 return

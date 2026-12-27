@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_playing_name">En lecture</string>
+    <string name="widget_now_playing_description">Le titre en cours, sa pochette et les commandes de lecture.</string>
+    <string name="widget_recents_name">Écoutés récemment</string>
+    <string name="widget_recents_description">Relance un de tes derniers titres d\'un toucher.</string>
+    <string name="widget_status_playing">En lecture</string>
+    <string name="widget_status_paused">Dernier titre</string>
+    <string name="widget_empty_title">Rien écouté pour l\'instant</string>
+    <string name="widget_empty_subtitle">Lance un titre dans Melo</string>
+    <string name="widget_recents_title">Écoutés récemment</string>
+    <string name="widget_action_play">Lecture</string>
+    <string name="widget_action_pause">Pause</string>
+    <string name="widget_action_next">Suivant</string>
+    <string name="widget_action_previous">Précédent</string>
+</resources>

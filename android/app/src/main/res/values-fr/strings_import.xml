@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="import_destination">Destination</string>
+    <string name="import_new_playlist">Nouvelle playlist</string>
+    <string name="import_selected_count">%1$d titres trouvés sur %2$d · %3$d sélectionnés</string>
+    <string name="import_cached">%1$d déjà connus (sans recherche)</string>
+    <string name="import_choose_other">Choisir un autre titre</string>
+    <string name="import_replace_title">Choisir le titre</string>
+    <string name="import_searched">Recherché : %1$s</string>
+    <string name="import_other_search">Autre recherche</string>
+    <string name="import_search_failed">La recherche a échoué. Vérifie ta connexion.</string>
+    <string name="import_no_result">Aucun résultat.</string>
+    <string name="import_network_error">Erreur réseau</string>
+    <string name="import_save_create">Créer la playlist (%1$d)</string>
+    <string name="import_save_add">Ajouter %1$d titres</string>
+    <string name="import_save_add_skipped">Ajouter %1$d titres (%2$d déjà présents)</string>
+    <string name="import_background">Importer en arrière-plan</string>
+    <string name="import_background_running">Import en arrière-plan… Une notification te préviendra à la fin.</string>
+    <string name="import_background_done_title">Import terminé</string>
+    <string name="import_background_done">« %1$s » : %2$d titres trouvés sur %3$d.</string>
+    <string name="import_background_added">%1$d titres ajoutés à « %2$s »</string>
+    <string name="import_background_failed_title">Import échoué</string>
+    <string name="import_background_failed">« %1$s » n\'a pas pu être importé. Vérifie ta connexion.</string>
+    <string name="import_channel_name">Imports de playlists</string>
+    <string name="import_sync_no_source">Cette playlist n\'a pas de lien source.</string>
+    <string name="import_sync_running">Synchronisation de « %1$s »…</string>
+    <string name="import_sync_done">%1$d nouveaux titres ajoutés</string>
+    <string name="import_sync_none">Déjà à jour</string>
+    <string name="import_sync_failed">La synchronisation a échoué. Vérifie ta connexion.</string>
+    <string name="import_sync">Synchroniser avec la source</string>
+</resources>

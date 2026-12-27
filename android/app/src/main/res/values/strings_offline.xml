@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_auto_download">Auto-download new songs</string>
+    <string name="offline_remove_downloads">Remove downloads</string>
+    <string name="offline_remove_downloads_question">Remove the downloads of this playlist?</string>
+    <string name="offline_remove_downloads_message">Songs stay in the playlist.</string>
+    <string name="offline_remove_all">Remove all</string>
+    <string name="offline_remove_all_question">Remove all downloads?</string>
+    <string name="offline_remove_all_message">Songs stay in your playlists and liked songs.</string>
+    <string name="offline_remove_all_confirm">Remove all</string>
+</resources>

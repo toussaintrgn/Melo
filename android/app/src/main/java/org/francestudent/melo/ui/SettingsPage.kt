@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,15 +38,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.francestudent.melo.R
+import org.francestudent.melo.data.ListenBrainzStore
 import org.francestudent.melo.data.MeloBackupManager
 import org.francestudent.melo.graph
+import org.francestudent.melo.playback.PlayerViewModel
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
 
 /** Playback settings (normalisation, fades, clips) and data (backup, restore, hidden recommendations). */
 @Composable
-fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit) {
+fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerViewModel? = null) {
     val context = LocalContext.current
     val graph = context.graph
     val scope = rememberCoroutineScope()
@@ -54,6 +57,9 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit) {
     val blockedArtists by graph.blocklist.artists.collectAsStateWithLifecycle()
     var notice by remember { mutableStateOf<String?>(null) }
     var isWorking by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    val brainz = remember { ListenBrainzStore.get(context) }
+    val brainzState by brainz.state.collectAsStateWithLifecycle()
 
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -116,10 +122,31 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit) {
         )
     }
 
+    when (page) {
+        "themes" -> { ThemesPage(onBack = { page = null }); return }
+        "recap" -> { RecapScreen(onBack = { page = null }, player = player); return }
+        "listenbrainz" -> { ListenBrainzScreen(onBack = { page = null }); return }
+        "about" -> { AboutPage(onBack = { page = null }); return }
+    }
+
     Column(Modifier.fillMaxSize()) {
         BackBar(onBack, stringResource(R.string.settings))
         LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current + 16.dp)) {
             item(key = "title") { LargeTitle(stringResource(R.string.settings)) }
+            item(key = "appearance") {
+                SectionHeader(stringResource(R.string.theme_section_appearance), Modifier.padding(top = 8.dp, bottom = 8.dp))
+                Column(
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(16.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingLink(stringResource(R.string.theme_title)) { page = "themes" }
+                    SettingLink(stringResource(R.string.recap_title)) { page = "recap" }
+                    SettingLink(
+                        stringResource(R.string.listenbrainz_title),
+                        brainzState.userName ?: stringResource(R.string.listenbrainz_not_connected),
+                    ) { page = "listenbrainz" }
+                }
+            }
             item(key = "playback") {
                 SectionHeader(stringResource(R.string.playback_section), Modifier.padding(top = 8.dp, bottom = 8.dp))
                 Column(
@@ -192,9 +219,24 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit) {
                     ) {
                         graph.blocklist.clear()
                     }
+                    SettingLink(stringResource(R.string.theme_about)) { page = "about" }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingLink(label: String, detail: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().pressable(onClick = onClick).padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = Type.body(16.sp))
+            if (detail != null) NoteText(detail)
+        }
+        Text("›", color = Palette.textSecondary, style = Type.title3)
     }
 }
 

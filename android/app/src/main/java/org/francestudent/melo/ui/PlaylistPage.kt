@@ -28,6 +28,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +66,7 @@ import org.francestudent.melo.data.PlaylistItem
 import org.francestudent.melo.data.PlaylistSummary
 import org.francestudent.melo.data.PlaylistTools
 import org.francestudent.melo.data.folders
+import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
@@ -108,6 +111,7 @@ fun PlaylistPage(
     val covers = playlist?.coverPath?.let { listOf(it) } ?: playlist?.artworkUrls.orEmpty()
     val tracks = items.map { it.track }
     val downloaded = library.downloadedIds()
+    val syncState by library.syncState.collectAsStateWithLifecycle()
 
     var filter by rememberSaveable(id) { mutableStateOf("") }
     var sortName by rememberSaveable(id) { mutableStateOf(PlaylistTools.SortOrder.Custom.name) }
@@ -123,6 +127,7 @@ fun PlaylistPage(
     var notice by remember { mutableStateOf<String?>(null) }
     var picksPlaylist by remember { mutableStateOf(false) }
     var confirmsRemoval by remember { mutableStateOf(false) }
+    var confirmsRemoveDownloads by remember { mutableStateOf(false) }
     var isMenuOpen by remember { mutableStateOf(false) }
     var duplicateCount by remember(id) { mutableStateOf(0) }
 
@@ -135,6 +140,23 @@ fun PlaylistPage(
 
     androidx.compose.runtime.LaunchedEffect(items) {
         library.duplicateCount(id) { duplicateCount = it }
+    }
+    androidx.compose.runtime.LaunchedEffect(syncState) {
+        when (val state = syncState) {
+            is SyncState.Finished -> if (state.playlistId == id) {
+                notice = if (state.added > 0) {
+                    context.getString(R.string.import_sync_done, state.added)
+                } else {
+                    context.getString(R.string.import_sync_none)
+                }
+                library.clearSyncState()
+            }
+            is SyncState.Failed -> if (state.playlistId == id) {
+                notice = context.getString(state.error)
+                library.clearSyncState()
+            }
+            else -> Unit
+        }
     }
 
     fun export(format: PlaylistTools.ExportFormat) {
@@ -203,6 +225,24 @@ fun PlaylistPage(
             isSelecting = false
         }
     }
+    if (confirmsRemoveDownloads) {
+        AlertDialog(
+            onDismissRequest = { confirmsRemoveDownloads = false },
+            title = { Text(stringResource(R.string.offline_remove_downloads_question)) },
+            text = { Text(stringResource(R.string.offline_remove_downloads_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmsRemoveDownloads = false
+                        scope.launch { context.graph.downloads.removePlaylistDownloads(id) }
+                    },
+                ) { Text(stringResource(R.string.offline_remove_downloads)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmsRemoveDownloads = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
     if (showsExport) {
         AlertDialog(
             onDismissRequest = { showsExport = false },
@@ -265,6 +305,13 @@ fun PlaylistPage(
                                         add(MenuAction(R.string.no_duplicates) { notice = context.getString(R.string.no_duplicates) })
                                     }
                                     add(MenuAction(R.string.export) { showsExport = true })
+                                    if (!playlist?.sourceLink.isNullOrBlank()) {
+                                        val running = syncState is SyncState.Running && (syncState as SyncState.Running).playlistId == id
+                                        add(MenuAction(R.string.import_sync) { if (!running) library.syncPlaylist(id) })
+                                    }
+                                    if (tracks.any { it.id in downloaded }) {
+                                        add(MenuAction(R.string.offline_remove_downloads) { confirmsRemoveDownloads = true })
+                                    }
                                     add(MenuAction(R.string.add_to_queue) { player.addToQueue(tracks) })
                                     add(MenuAction(R.string.delete) { isDeleting = true })
                                 }
@@ -532,10 +579,12 @@ fun SelectionMark(isSelected: Boolean) {
 @Composable
 fun PlaylistEditDialog(playlist: PlaylistSummary, library: LibraryViewModel, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val graph = LocalContext.current.graph
     var name by rememberSaveable { mutableStateOf(playlist.name) }
     var details by rememberSaveable { mutableStateOf(playlist.details.orEmpty()) }
     var folder by rememberSaveable { mutableStateOf(playlist.folder.orEmpty()) }
     var cover by remember { mutableStateOf(playlist.coverPath) }
+    var autoDownload by rememberSaveable { mutableStateOf(playlist.autoDownload) }
     var coverFailed by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -597,6 +646,21 @@ fun PlaylistEditDialog(playlist: PlaylistSummary, library: LibraryViewModel, onC
                     label = { Text(stringResource(R.string.folder)) },
                     singleLine = true,
                 )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.offline_auto_download),
+                        Modifier.weight(1f),
+                        style = Type.body(15.sp),
+                    )
+                    Switch(
+                        checked = autoDownload,
+                        onCheckedChange = { autoDownload = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Palette.onFill, checkedTrackColor = Palette.fill),
+                    )
+                }
             }
         },
         confirmButton = {
@@ -604,6 +668,13 @@ fun PlaylistEditDialog(playlist: PlaylistSummary, library: LibraryViewModel, onC
                 enabled = name.isNotBlank(),
                 onClick = {
                     library.updatePlaylist(playlist.id, name, details, folder, cover, playlist.coverPath)
+                    if (autoDownload != playlist.autoDownload) {
+                        val enabled = autoDownload
+                        scope.launch {
+                            graph.library.setAutoDownload(playlist.id, enabled)
+                            if (enabled) graph.downloads.syncAutoDownload(playlist.id)
+                        }
+                    }
                     onClose()
                 },
             ) { Text(stringResource(R.string.save)) }

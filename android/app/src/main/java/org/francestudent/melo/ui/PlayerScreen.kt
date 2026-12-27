@@ -17,6 +17,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,11 +58,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -77,6 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
+import androidx.core.graphics.scale
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -103,12 +112,20 @@ private fun rememberProgress(player: PlayerViewModel, trackId: String?): State<P
         }
     }
 
-/** Floating capsule above the tab bar. */
+/** Mini player of the current track: floating capsule, or docked bar on the theme panel. */
 @Composable
 fun MiniPlayer(state: PlayerState, player: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val track = state.track ?: return
+    val look = Appearance.look
+    val docked = Appearance.miniPlayerStyle == MiniPlayerStyle.Docked
+    val shape = if (docked) look.panel.shape() else CircleShape
+    val surface = if (docked) {
+        Modifier.clip(shape).background(Palette.solid.copy(alpha = 0.98f)).border(look.outlineWidth.dp, Palette.outline, shape)
+    } else {
+        Modifier.glass()
+    }
     Row(
-        modifier.fillMaxWidth().glass().clickable(onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+        modifier.fillMaxWidth().then(surface).clickable(onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 12.dp),
         Arrangement.spacedBy(10.dp),
         Alignment.CenterVertically,
     ) {
@@ -165,7 +182,7 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
                 ) { _, amount -> scope.launch { drag.snapTo((drag.value + amount).coerceAtLeast(0f)) } }
             },
     ) {
-        MarbleBackdrop()
+        PlayerBackdrop(track)
         Spacer(
             Modifier.fillMaxSize().drawBehind {
                 val glow = Palette.fill.copy(alpha = 0.42f * boost)
@@ -210,6 +227,63 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
     }
     if (isRaving) RaveScreen(track, state, player, onClose = { isRaving = false })
     if (showsQueue) QueueSheet(track, state, player, library, onClose = { showsQueue = false })
+}
+
+/** Background of the full player: theme pattern, plain color, gradient, or blurred cover colors. */
+@Composable
+private fun PlayerBackdrop(track: Track) {
+    val style = Appearance.playerBackground
+    if (style == PlayerBackgroundStyle.Theme) {
+        ThemeBackground()
+        return
+    }
+    Box(Modifier.fillMaxSize().background(Palette.background)) {
+        when (style) {
+            PlayerBackgroundStyle.Plain -> Unit
+            PlayerBackgroundStyle.Gradient -> Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    val bg = Palette.background
+                    drawRect(
+                        Brush.linearGradient(
+                            listOf(
+                                lerp(bg, Palette.fill, 0.55f),
+                                lerp(bg, Palette.second, 0.30f),
+                                bg,
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, size.height),
+                        ),
+                    )
+                },
+            )
+            PlayerBackgroundStyle.ArtworkBlur -> ArtworkBackdrop(track.artworkUrl)
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun ArtworkBackdrop(url: String?) {
+    val context = LocalContext.current
+    val tint by produceState<Color?>(null, url) {
+        value = if (url == null) {
+            null
+        } else {
+            try {
+                val request = ImageRequest.Builder(context).data(url).size(32).allowHardware(false).build()
+                context.imageLoader.execute(request).image?.let { readableTint(it.toBitmap().scale(1, 1).getPixel(0, 0)) }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    Spacer(
+        Modifier.fillMaxSize().drawBehind {
+            val bg = Palette.background
+            val color = tint ?: Palette.fill
+            drawRect(Brush.verticalGradient(listOf(lerp(bg, color, 0.60f), lerp(bg, color, 0.28f), bg)))
+        },
+    )
 }
 
 @Composable
@@ -315,7 +389,7 @@ private fun Stage(
             },
         ) {
             ClipStage(shown, state, player, size * 0.96f, showsClip) {
-                MonumentStage(shown, size * 0.96f, isPlaying, isBoosted, kick)
+                ThemeStage(shown, size * 0.96f, isPlaying, isBoosted, kick)
             }
         }
     }
@@ -455,7 +529,7 @@ private fun SeekBar(player: PlayerViewModel, trackId: String) {
                         dragged = null
                     }
                 },
-        ) { halftoneWave(fraction, isDragging = dragged != null) }
+        ) { themedScrubber(Appearance.look.scrubber, fraction, isDragging = dragged != null) }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             val style = Type.label(13.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")
             val elapsed = (fraction * progress.durationMs).toLong() / 1000
@@ -475,7 +549,7 @@ private fun TransportControls(state: PlayerState, player: PlayerViewModel) {
     ) {
         ActionIcon(R.drawable.ic_previous, R.string.previous, Modifier.size(64.dp), 44.dp, onClick = player::previous)
         if (state.isPlaying && state.isLoading) {
-            Box(Modifier.size(76.dp).pressable(onClick = player::togglePlay).background(Palette.fill), Alignment.Center) {
+            Box(Modifier.size(76.dp).pressable(onClick = player::togglePlay).clip(Appearance.look.play.shape()).background(Palette.fill), Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(36.dp), color = Palette.onFill, strokeWidth = 3.dp)
             }
         } else {
