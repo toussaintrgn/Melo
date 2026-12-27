@@ -79,4 +79,13 @@ class LiveTest {
             }
         }
     }
+
+    @Test fun suggestionsAndRadio() = runBlocking {
+ val client = InnerTubeClient()
+        assertTrue(client.suggestions("daft p").isNotEmpty())
+ val tracks = client.radio("khnokW3Mw24")
+        assertTrue(tracks.size > 10)
+ assertEquals("khnokW3Mw24", tracks.first().id)
+    }
 }
+

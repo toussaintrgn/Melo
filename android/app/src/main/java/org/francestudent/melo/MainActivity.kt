@@ -138,7 +138,7 @@ fun MainScreen(
                             player,
                             state,
                             onSearch = {
-                                if (it.isNotEmpty()) search.setQuery(it)
+                                if (it.isNotEmpty()) search.search(it)
                                 navigator.showRoot(Tab.Search)
                             },
                             onLibrary = { navigator.showRoot(Tab.Library) },

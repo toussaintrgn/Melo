@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,10 +92,18 @@ fun SearchScreen(
         LargeTitle(stringResource(R.string.search))
         SearchField(state.query, search::setQuery) {
             focus.clearFocus()
-            search.search()
+            search.submit()
         }
-        if (state.query.isBlank()) {
-            Genres { genre -> search.setQuery(genre) }
+        val submit = { text: String ->
+            focus.clearFocus()
+            search.search(text)
+        }
+        if (state.showsSuggestions) {
+            Suggestions(listOf(state.query) + state.suggestions, submit)
+            return@Column
+        }
+        if (state.submitted.isEmpty()) {
+            Idle(state.recents, submit, search::removeRecent, search::clearRecents)
             return@Column
         }
         Row(
@@ -141,10 +150,33 @@ fun SearchScreen(
             state.isLoading -> Message { CircularProgressIndicator() }
             state.hasFailed -> Message {
                 MessageText(R.string.search_failed)
-                MeloButton(R.string.retry) { search.search() }
+                MeloButton(R.string.retry) { search.search(state.submitted) }
             }
-            state.isComplete -> Message { MessageText(R.string.search_empty) }
+            state.isComplete -> EmptyPage(R.drawable.ic_queue, R.string.search_empty_title, R.string.search_empty_message)
         }
+    }
+}
+
+/** What was typed first, then what YouTube Music proposes. */
+@Composable
+private fun Suggestions(queries: List<String>, onSearch: (String) -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = LocalBarSpace.current),
+    ) {
+        items(queries) { query -> QueryRow(query) { onSearch(query) } }
+    }
+}
+
+@Composable
+private fun QueryRow(query: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 44.dp),
+        Arrangement.spacedBy(14.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), Palette.textSecondary)
+        Line(query, Type.body())
     }
 }
 
@@ -182,16 +214,46 @@ private fun SearchField(query: String, onChange: (String) -> Unit, onSearch: () 
 }
 
 @Composable
-private fun Genres(onSelect: (String) -> Unit) {
+private fun Idle(
+    recents: List<String>,
+    onSearch: (String) -> Unit,
+    onRemove: (String) -> Unit,
+    onClear: () -> Unit,
+) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = LocalBarSpace.current + 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (recents.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.recent_searches),
+                        Modifier.weight(1f),
+                        style = Type.body(20.sp, FontWeight.Bold),
+                    )
+                    Text(
+                        stringResource(R.string.clear),
+                        Modifier.clickable(onClick = onClear).padding(8.dp),
+                        Palette.textSecondary,
+                        style = Type.body(13.sp, FontWeight.SemiBold),
+                    )
+                }
+                for (recent in recents.take(6)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        QueryRow(recent, Modifier.weight(1f)) { onSearch(recent) }
+                        ActionIcon(R.drawable.ic_close, R.string.remove_recent, tint = Palette.textSecondary) {
+                            onRemove(recent)
+                        }
+                    }
+                }
+            }
+        }
         item { Text(stringResource(R.string.browse), style = Type.body(20.sp, FontWeight.Bold)) }
         items(genres.chunked(2)) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (genre in row) GenreTile(genre, Modifier.weight(1f)) { onSelect(genre.query) }
+                for (genre in row) GenreTile(genre, Modifier.weight(1f)) { onSearch(genre.query) }
             }
         }
     }

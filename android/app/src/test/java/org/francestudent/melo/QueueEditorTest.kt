@@ -98,4 +98,18 @@ class QueueEditorTest {
         editor.restore(removal)
         assertEquals("acdbe", played())
     }
+
+    @Test fun radioReplacesWhatFollows() {
+        load(current = 2)
+        editor.replaceUpcoming(listOf(Track(id = "x", title = "x", artistName = "x")))
+        assertEquals("abcx", played())
+    }
+
+    @Test fun radioKeepsWhatWasPlayedInShuffledOrder() {
+        load(current = 0, order = listOf(2, 4, 0, 3, 1))
+        editor.replaceUpcoming(listOf(Track(id = "x", title = "x", artistName = "x")))
+        assertEquals("ceax", played())
+        assertEquals("ceax", stored())
+    }
 }
+

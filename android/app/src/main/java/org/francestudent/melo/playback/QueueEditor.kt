@@ -28,6 +28,19 @@ fun Player.playOrder(): List<Int> {
 class QueueEditor(private val player: ExoPlayer) {
     fun tracks(): List<Track> = player.playOrder().map { player.getMediaItemAt(it).toTrack() }
 
+    /** Keeps what was played up to the current track, then [tracks]; shuffle goes off. */
+    fun replaceUpcoming(tracks: List<Track>) {
+        if (player.mediaItemCount == 0) return
+        val order = player.playOrder()
+        val played = order.take(order.indexOf(player.currentMediaItemIndex)).map(player::getMediaItemAt)
+        // The current item is never removed, so the sound goes on.
+        player.shuffleModeEnabled = false
+        player.removeMediaItems(player.currentMediaItemIndex + 1, player.mediaItemCount)
+        player.removeMediaItems(0, player.currentMediaItemIndex)
+        player.addMediaItems(0, played)
+        player.addMediaItems(tracks.map { it.toMediaItem().withStreamUri() })
+    }
+
     /** Moves [entry] to the place of [target]. False when the queue has changed in the meantime. */
     fun move(entry: QueueEntry, target: QueueEntry): Boolean {
         if (!holds(entry) || !holds(target)) return false

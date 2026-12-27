@@ -66,6 +66,14 @@ class InnerTubeClient(private val client: OkHttpClient = Http.client) {
 /** Name and all the tracks of a YouTube playlist. */
     suspend fun playlist(id: String): Pair<String, List<Track>> = collection(id).let { it.title to it.tracks }
 
+    suspend fun suggestions(input: String): List<String> =
+        InnerTubeParser.suggestions(post("music/get_search_suggestions", fields("input" to input)))
+
+    /** Radio of a track, the track itself first. */
+    suspend fun radio(videoId: String): List<Track> = InnerTubeParser.radio(
+        post("next", fields("videoId" to videoId, "playlistId" to "RDAMVM$videoId"), flags = listOf("isAudioOnly")),
+    )
+
     suspend fun artist(id: String): ArtistPage = InnerTubeParser.artistPage(browse(id), id)
 
     suspend fun album(id: String): CollectionPage = InnerTubeParser.albumPage(browse(id), id)
@@ -100,6 +108,7 @@ class InnerTubeClient(private val client: OkHttpClient = Http.client) {
         endpoint: String,
         fields: Map<String, String>,
         continuation: String? = null,
+        flags: List<String> = emptyList(),
     ): String = withContext(Dispatchers.IO) {
         val url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false".toHttpUrl().newBuilder()
         if (continuation != null) {
@@ -118,6 +127,7 @@ class InnerTubeClient(private val client: OkHttpClient = Http.client) {
                 }
             }
             fields.forEach { (name, value) -> put(name, value) }
+            flags.forEach { put(it, true) }
         }
         val request = Request.Builder()
             .url(url.build())

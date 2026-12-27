@@ -51,6 +51,39 @@ object InnerTubeParser {
         fun browseId(type: String) = runs.firstOrNull { it.pageType == type }?.browseId
     }
 
+    fun suggestions(json: String): List<String> = parseJson(json).findAll("searchSuggestionRenderer")
+        .map { renderer -> runs(renderer["suggestion"]).joinToString("") { it.text } }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .toList()
+
+    /** Tracks of a radio queue (`next`), the seed first; rows without a video id are skipped. */
+    fun radio(json: String): List<Track> {
+        val rows = parseJson(json).findAll("playlistPanelVideoRenderer").toList()
+        if (rows.isEmpty()) throw DecodingException("No radio queue")
+        return rows.mapNotNull(::radioTrack).distinctBy { it.id }
+    }
+
+    private fun radioTrack(row: JsonElement): Track? {
+        val id = row["videoId"].string ?: return null
+        val title = runs(row["title"]).joinToString("") { it.text }
+        if (title.isEmpty()) return null
+        // "Artist • 62 M de vues • 514 k J'aime" or "Artist • Album • 2013".
+        val byline = groups(runs(row["longBylineText"]))
+        val artist = byline.firstOrNull()
+        val album = byline.drop(1).firstOrNull { it.has(ALBUM) }
+        return Track(
+            id = id,
+            title = title,
+            artistName = artist?.text.orEmpty(),
+            artistId = artist?.browseId(ARTIST),
+            albumTitle = album?.text,
+            albumId = album?.browseId(ALBUM),
+            durationSeconds = parseDuration(runs(row["lengthText"]).joinToString("") { it.text }),
+            artworkUrl = artworkUrl(row),
+        )
+    }
+
     fun searchPage(json: String, category: SearchCategory = SearchCategory.All): SearchPage {
         val root = parseJson(json)
         if (root["contents"] == null && root["continuationContents"] == null) {

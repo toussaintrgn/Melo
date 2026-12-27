@@ -5,15 +5,20 @@ import android.content.ComponentName
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.francestudent.melo.data.DecodingException
 import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
+import java.io.IOException
 
 /** [index] is the position in the player's list, which differs from the play order when shuffled. */
 data class QueueEntry(val index: Int, val track: Track)
@@ -40,6 +45,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         application, SessionToken(application, ComponentName(application, PlaybackService::class.java)),
     ).buildAsync()
     private var controller: MediaController? = null
+    private var radioJob: Job? = null
 
     init {
         connection.addListener({
@@ -73,6 +79,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (tracks.isEmpty()) return
         play(tracks, tracks.indices.random())
         control { shuffleModeEnabled = true }
+    }
+
+    /**
+    * Plays [track] at once, then replaces what follows with its radio.
+    * If the radio cannot be loaded, the track just plays alone.
+    */
+    fun startRadio(track: Track) {
+        if (_state.value.track?.id != track.id) play(listOf(track), 0)
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch {
+            val tracks = try {
+                getApplication<Application>().graph.innerTube.radio(track.id)
+            } catch (_: IOException) {
+                return@launch
+            } catch (_: DecodingException) {
+                return@launch
+            }
+            // Ignored when something else was started meanwhile.
+            control {
+                if (currentMediaItem?.mediaId == track.id) {
+                    forgetRemoval()
+                    editor?.replaceUpcoming(tracks.filter { it.id != track.id })
+                }
+            }
+        }
     }
 
     fun playNext(track: Track) = enqueue(track) { currentMediaItemIndex + 1 }

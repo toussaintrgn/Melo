@@ -63,6 +63,7 @@ fun TrackMenu(
             val isFavorite = favorites.any { it.id == track.id }
             val isDownloaded = downloads.any { it.track.id == track.id }
             val actions = listOf(
+                MenuAction(R.string.start_radio) { player.startRadio(track) },
                 MenuAction(R.string.play_next) { player.playNext(track) },
                 MenuAction(R.string.add_to_queue) { player.addToQueue(track) },
                 MenuAction(if (isFavorite) R.string.unlike else R.string.like) { library.toggleFavorite(track) },

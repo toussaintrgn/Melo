@@ -17,7 +17,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 ### Recherche
 
-- [ ] Suggestions pendant la saisie et recherches récentes
+- [x] Suggestions pendant la saisie et recherches récentes
 - [x] Filtres : tout, titres, vidéos, artistes, albums, playlists
 - [x] 12 genres et ambiances à parcourir
 - [x] Pages artiste : titres populaires, albums, singles, vidéos, artistes similaires, biographie
@@ -33,7 +33,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 
 - [x] Reprise du titre, de la position et de la file à la réouverture
 - [x] Réorganiser la file par glisser-déposer, la vider, l'enregistrer comme playlist, annuler un retrait
-- [ ] Radio à partir d'un titre
+- [x] Radio à partir d'un titre
 - [ ] Paroles synchronisées (LRCLIB) en plein écran, texte simple, taille réglable, extrait à partager en image
 - [ ] Clips vidéo dans le grand lecteur
 - [x] Minuterie de veille : durées prédéfinies ou libre, fin du titre
