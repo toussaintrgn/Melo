@@ -12,13 +12,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.francestudent.melo.data.SearchCategory
 import org.francestudent.melo.graph
-import org.francestudent.melo.model.Track
+import org.francestudent.melo.model.SearchItem
 import java.io.IOException
 
 data class SearchState(
     val query: String = "",
-    val category: SearchCategory = SearchCategory.Songs,
-    val tracks: List<Track> = emptyList(),
+    val category: SearchCategory = SearchCategory.All,
+    val items: List<SearchItem> = emptyList(),
     val continuation: String? = null,
     val isLoading: Boolean = false,
     val hasFailed: Boolean = false,
@@ -38,7 +38,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setCategory(category: SearchCategory) {
-        _state.update { it.copy(category = category, tracks = emptyList()) }
+        _state.update { it.copy(category = category, items = emptyList()) }
         search()
     }
 
@@ -56,12 +56,12 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 val page = client.search(query, _state.value.category)
                 _state.update {
                     it.copy(
-                        tracks = page.tracks, continuation = page.continuation,
+                        items = page.items, continuation = page.continuation,
                         isLoading = false, isComplete = true,
                     )
                 }
             } catch (_: IOException) {
-                _state.update { it.copy(tracks = emptyList(), isLoading = false, hasFailed = true) }
+                _state.update { it.copy(items = emptyList(), isLoading = false, hasFailed = true) }
             }
         }
     }
@@ -73,10 +73,10 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         _state.update { it.copy(isLoading = true) }
         job = viewModelScope.launch {
             try {
-                val page = client.more(token)
+                val page = client.more(token, current.category)
                 _state.update {
                     it.copy(
-                        tracks = (it.tracks + page.tracks).distinctBy(Track::id),
+                        items = (it.items + page.items).distinctBy(SearchItem::key),
                         continuation = page.continuation, isLoading = false,
                     )
                 }

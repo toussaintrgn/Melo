@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.francestudent.melo.data.Catalog
 import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.LibraryDatabase
 import org.francestudent.melo.data.StreamResolver
@@ -21,6 +22,7 @@ class MeloApplication : Application() {
 /** Objects shared by the screens, the playback service and the downloads. */
 class AppGraph(context: Context) {
     val innerTube = InnerTubeClient()
+    val catalog = Catalog(innerTube)
     val streams = StreamResolver()
     val library = Room.databaseBuilder(context, LibraryDatabase::class.java, "library.db").build().library()
 

@@ -129,4 +129,16 @@
         <item quantity="one">%d song removed</item>
         <item quantity="other">%d songs removed</item>
     </plurals>
+    <string name="all">All</string>
+    <string name="artists">Artists</string>
+    <string name="albums">Albums</string>
+    <string name="album">Album</string>
+    <string name="playlist">Playlist</string>
+    <string name="popular">Popular songs</string>
+    <string name="about">About</string>
+    <string name="read_more">Read more</string>
+    <string name="read_less">Show less</string>
+    <string name="go_to_artist">Go to artist</string>
+    <string name="go_to_album">Go to album</string>
+    <string name="page_failed">This page could not be loaded.</string>
 </resources>

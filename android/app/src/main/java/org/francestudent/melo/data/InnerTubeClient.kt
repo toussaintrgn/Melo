@@ -10,14 +10,32 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.francestudent.melo.model.ArtistPage
+import org.francestudent.melo.model.CollectionPage
+import org.francestudent.melo.model.ReleasesPage
+import org.francestudent.melo.model.ReleasesRoute
+import org.francestudent.melo.model.SearchItem
 import org.francestudent.melo.model.Track
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-enum class SearchCategory(val params: String) {
+enum class SearchCategory(val params: String?) {
+    All(null),
     Songs("EgWKAQIIAWoMEA4QChADEAQQCRAF"),
     Videos("EgWKAQIQAWoMEA4QChADEAQQCRAF"),
+    Artists("EgWKAQIgAWoMEA4QChADEAQQCRAF"),
+    Albums("EgWKAQIYAWoMEA4QChADEAQQCRAF"),
+    Playlists("EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="),
+    ;
+
+    fun accepts(item: SearchItem) = when (this) {
+        All -> true
+        Songs, Videos -> item is SearchItem.Song
+        Artists -> item is SearchItem.Artist
+        Albums -> item is SearchItem.Album
+        Playlists -> item is SearchItem.Playlist
+    }
 }
 
 /** Shared HTTP plumbing. */
@@ -40,13 +58,29 @@ object Http {
 class InnerTubeClient(private val client: OkHttpClient = Http.client) {
 
     suspend fun search(query: String, category: SearchCategory): SearchPage =
-        InnerTubeParser.searchPage(post("search", mapOf("query" to query, "params" to category.params)))
+        InnerTubeParser.searchPage(post("search", fields("query" to query, "params" to category.params)), category)
 
-    suspend fun more(continuation: String): SearchPage =
-        InnerTubeParser.searchPage(post("search", emptyMap(), continuation))
+    suspend fun more(continuation: String, category: SearchCategory = SearchCategory.All): SearchPage =
+        InnerTubeParser.searchPage(post("search", emptyMap(), continuation), category)
 
 /** Name and all the tracks of a YouTube playlist. */
-    suspend fun playlist(id: String): Pair<String, List<Track>> {
+    suspend fun playlist(id: String): Pair<String, List<Track>> = collection(id).let { it.title to it.tracks }
+
+    suspend fun artist(id: String): ArtistPage = InnerTubeParser.artistPage(browse(id), id)
+
+    suspend fun album(id: String): CollectionPage = InnerTubeParser.albumPage(browse(id), id)
+
+    suspend fun releases(route: ReleasesRoute): ReleasesPage =
+        InnerTubeParser.releases(browse(route.browseId, route.params))
+
+    private suspend fun browse(id: String, params: String? = null) =
+        post("browse", fields("browseId" to id, "params" to params))
+
+    private fun fields(vararg fields: Pair<String, String?>): Map<String, String> =
+        fields.mapNotNull { (name, value) -> value?.let { name to it } }.toMap()
+
+    /** A whole YouTube playlist. */
+    suspend fun collection(id: String): CollectionPage {
         val first = InnerTubeParser.playlistPage(post("browse", mapOf("browseId" to "VL" + id.removePrefix("VL"))))
         val title = first.title ?: throw PlaylistNotFoundException()
         val tracks = first.tracks.toMutableList()
@@ -59,7 +93,7 @@ class InnerTubeClient(private val client: OkHttpClient = Http.client) {
             tracks += page.tracks
             token = page.continuation.takeIf { it != token }
         }
-        return title to tracks
+        return CollectionPage(title, first.author, null, null, first.artworkUrl ?: tracks.firstOrNull()?.artworkUrl, tracks)
     }
 
     private suspend fun post(

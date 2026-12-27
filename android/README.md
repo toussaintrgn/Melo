@@ -18,10 +18,10 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 ### Recherche
 
 - [ ] Suggestions pendant la saisie et recherches récentes
-- [ ] Filtres : tout, artistes, albums, playlists (Android n'a que titres et vidéos)
-- [ ] 12 genres et ambiances à parcourir
-- [ ] Pages artiste : titres populaires, albums, singles, vidéos, artistes similaires, biographie
-- [ ] Pages album et playlist : lire, ajouter à la file, enregistrer dans une playlist
+- [x] Filtres : tout, titres, vidéos, artistes, albums, playlists
+- [x] 12 genres et ambiances à parcourir
+- [x] Pages artiste : titres populaires, albums, singles, vidéos, artistes similaires, biographie
+- [x] Pages album et playlist : lire, ajouter à la file, enregistrer dans une playlist
 
 ### Radios en direct
 

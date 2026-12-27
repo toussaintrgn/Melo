@@ -9,7 +9,7 @@ sealed interface Shortcut {
     data class OfTrack(val track: Track) : Shortcut
 }
 
-data class TopArtist(val name: String, val artworkUrl: String?)
+data class TopArtist(val name: String, val artworkUrl: String?, val id: String? = null)
 
 /** What the home page shows, with the same rules as `HomeViewModel` on iOS. [plays] starts with the last one. */
 class HomeContent(plays: List<Track>, favorites: List<Track>, playlists: List<PlaylistSummary>) {
@@ -31,7 +31,7 @@ class HomeContent(plays: List<Track>, favorites: List<Track>, playlists: List<Pl
         .entries
         .sortedWith(compareByDescending<Map.Entry<String, List<Track>>> { it.value.size }.thenBy { it.key })
         .take(10)
-        .map { (name, tracks) -> TopArtist(name, tracks.firstNotNullOfOrNull { it.artworkUrl }) }
+        .map { (name, tracks) -> TopArtist(name, tracks.firstNotNullOfOrNull { it.artworkUrl }, tracks.firstNotNullOfOrNull { it.artistId }) }
 
     val shortcuts: List<Shortcut> = buildList {
         if (favorites.isNotEmpty()) add(Shortcut.Favorites)

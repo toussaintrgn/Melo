@@ -66,7 +66,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun createPlaylist(name: String, tracks: List<Track> = emptyList()) = launch { library.createPlaylist(name, tracks) }
 
-    fun addToPlaylist(id: Long, track: Track) = launch { library.addToPlaylist(id, listOf(track)) }
+    fun addToPlaylist(id: Long, tracks: List<Track>) = launch { library.addToPlaylist(id, tracks) }
 
     fun renamePlaylist(id: Long, name: String) = launch { library.renamePlaylist(id, name) }
 

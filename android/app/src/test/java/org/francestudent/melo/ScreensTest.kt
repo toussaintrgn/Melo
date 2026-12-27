@@ -8,14 +8,24 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.test.core.app.ApplicationProvider
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
+import coil3.intercept.Interceptor
+import coil3.request.ErrorResult
+import coil3.request.ImageResult
 import kotlinx.coroutines.runBlocking
+import org.francestudent.melo.data.InnerTubeParser
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlaybackService
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 import org.francestudent.melo.playback.QueueEntry
+import org.francestudent.melo.ui.ArtistContent
+import org.francestudent.melo.ui.CollectionContent
 import org.francestudent.melo.ui.FAVORITES
 import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.IMPORT
@@ -23,6 +33,7 @@ import org.francestudent.melo.ui.LibraryPage
 import org.francestudent.melo.ui.LibraryViewModel
 import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
+import org.francestudent.melo.ui.PageRow
 import org.francestudent.melo.ui.Queue
 import org.francestudent.melo.ui.SearchViewModel
 import org.francestudent.melo.ui.playlistPage
@@ -36,6 +47,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 
 /** Draws every screen with sample data, on a screen of the size of an iPhone 17. Images go to build/screens. */
@@ -61,6 +73,7 @@ class ScreensTest {
         upcoming = tracks.drop(1).mapIndexed { index, track -> QueueEntry(index + 1, track) },
     )
 
+    @OptIn(DelicateCoilApi::class)
     @Test
     fun drawsEveryScreen() {
         runBlocking {
@@ -70,6 +83,12 @@ class ScreensTest {
             library.createPlaylist("Soirée", tracks)
             for (track in tracks.reversed()) library.recordPlay(track, System.currentTimeMillis())
         }
+        // No download: decoding images in the background sometimes crashes the native code of Robolectric.
+        val noImages = object : Interceptor {
+            override suspend fun intercept(chain: Interceptor.Chain): ImageResult =
+                ErrorResult(null, chain.request, IOException("No images in tests"))
+        }
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(application).components { add(noImages) }.build())
         // Robolectric connects to services without a component name, which Media3 rejects.
         shadowOf(application).declareComponentUnbindable(ComponentName(application, PlaybackService::class.java))
         val player = PlayerViewModel(application)
@@ -102,7 +121,15 @@ class ScreensTest {
         draw("downloads") { page("downloads") }
         draw("playlist") { page(playlistPage(1)) }
         draw("import") { page(IMPORT) }
+        val artist = InnerTubeParser.artistPage(fixture("artist"), "UC-test")
+        draw("artist") { Box { MarbleBackdrop(); ArtistContent(artist, player, library, playing) {} } }
+        val album = InnerTubeParser.albumPage(fixture("album"), "MPREb_test")
+        draw("album") { Box { MarbleBackdrop(); CollectionContent(album, player, library, playing) {} } }
+        val results = InnerTubeParser.searchPage(fixture("search_all")).items
+        draw("results") { Box { MarbleBackdrop(); Column { for (item in results) PageRow(item) {} } } }
     }
+
+    private fun fixture(name: String) = checkNotNull(javaClass.getResource("/$name.json")).readText()
 
     private fun draw(name: String, content: @Composable () -> Unit) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

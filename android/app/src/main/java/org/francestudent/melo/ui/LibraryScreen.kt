@@ -153,7 +153,7 @@ private fun LibraryHome(library: LibraryViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun CollectionRow(title: String, detail: String, onClick: () -> Unit, artwork: @Composable () -> Unit) {
+fun CollectionRow(title: String, detail: String, onClick: () -> Unit, artwork: @Composable () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         Arrangement.spacedBy(12.dp),
@@ -170,7 +170,7 @@ private fun CollectionRow(title: String, detail: String, onClick: () -> Unit, ar
 
 /** Play and shuffle buttons above a list. */
 @Composable
-private fun PlayButtons(tracks: List<Track>, player: PlayerViewModel) {
+fun PlayButtons(tracks: List<Track>, player: PlayerViewModel) {
     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
         MeloButton(R.string.play, Modifier.weight(1f), R.drawable.ic_play, enabled = tracks.isNotEmpty()) {
             player.play(tracks, 0)
@@ -271,17 +271,20 @@ private fun PlaylistPage(
 }
 
 @Composable
-private fun PlaylistHeader(
+fun PlaylistHeader(
     name: String,
     covers: List<String>,
     tracks: List<Track>,
     player: PlayerViewModel,
     library: LibraryViewModel,
     playing: PlayerState,
+    subtitle: @Composable () -> Unit = {},
+    actions: @Composable () -> Unit = {},
 ) {
     Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), Arrangement.spacedBy(14.dp)) {
         Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), Alignment.Center) { MonumentCover(name, covers) }
         Text(name.uppercase(), style = Type.title, maxLines = 3)
+        subtitle()
         val minutes = tracks.sumOf { it.durationSeconds ?: 0 } / 60
         val length = when {
             minutes >= 60 -> stringResource(R.string.length_hours, minutes / 60, minutes % 60)
@@ -298,6 +301,7 @@ private fun PlaylistHeader(
             ActionIcon(R.drawable.ic_download, R.string.download_all, tint = Palette.textSecondary, enabled = hasTracks) {
                 library.download(tracks)
             }
+            actions()
             Spacer(Modifier.weight(1f))
             ActionIcon(
                 R.drawable.ic_shuffle,

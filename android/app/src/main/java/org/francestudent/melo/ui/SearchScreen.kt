@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
 import org.francestudent.melo.data.SearchCategory
+import org.francestudent.melo.model.SearchItem
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 
@@ -63,6 +65,16 @@ private val genres = listOf(
     Genre(R.string.genre_2000s, "hits années 2000", R.drawable.ic_history),
 )
 
+private val SearchCategory.label
+get() = when (this) {
+    SearchCategory.All -> R.string.all
+    SearchCategory.Songs -> R.string.songs
+    SearchCategory.Videos -> R.string.videos
+    SearchCategory.Artists -> R.string.artists
+    SearchCategory.Albums -> R.string.albums
+    SearchCategory.Playlists -> R.string.playlists
+}
+
 @Composable
 fun SearchScreen(
     search: SearchViewModel,
@@ -73,6 +85,7 @@ fun SearchScreen(
     val state by search.state.collectAsStateWithLifecycle()
     val downloaded = library.downloadedIds()
     val focus = LocalFocusManager.current
+    val openPage = LocalOpenPage.current
 
     Column(Modifier.fillMaxSize()) {
         LargeTitle(stringResource(R.string.search))
@@ -84,24 +97,35 @@ fun SearchScreen(
             Genres { genre -> search.setQuery(genre) }
             return@Column
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
             for (category in SearchCategory.entries) {
-                val label = if (category == SearchCategory.Songs) R.string.songs else R.string.videos
-                Chip(label, state.category == category) { search.setCategory(category) }
+                Chip(category.label, state.category == category) { search.setCategory(category) }
             }
         }
         when {
-            state.tracks.isNotEmpty() -> LazyColumn(
+            state.items.isNotEmpty() -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = LocalBarSpace.current),
             ) {
-                itemsIndexed(state.tracks, key = { _, track -> track.id }) { index, track ->
+                items(state.items, key = { it.key }) { item ->
+                    if (item !is SearchItem.Song) {
+                        PageRow(item) {
+                            focus.clearFocus()
+                            openPage?.invoke(it)
+                        }
+                        return@items
+                    }
+                    val track = item.track
                     TrackRow(
                         track,
                         track.id == playing.track?.id,
                         onClick = {
                             focus.clearFocus()
-                            player.play(state.tracks, index)
+                            val tracks = state.items.filterIsInstance<SearchItem.Song>().map { it.track }
+                            player.play(tracks, tracks.indexOf(track))
                         },
                         isPlaying = playing.isPlaying,
                         isDownloaded = track.id in downloaded,

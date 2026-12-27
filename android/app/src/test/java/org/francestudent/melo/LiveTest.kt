@@ -7,6 +7,7 @@ import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.PlaylistImporter
 import org.francestudent.melo.data.SearchCategory
 import org.francestudent.melo.data.StreamResolver
+import org.francestudent.melo.model.SearchItem
 import org.francestudent.melo.offline.OfflineFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -41,6 +42,18 @@ class LiveTest {
         assertTrue(files.sizeInBytes() > 500_000)
         files.delete(id)
         assertEquals(0L, files.sizeInBytes())
+    }
+
+    @Test fun catalogPages() = runBlocking {
+        val artists = client.search("daft punk", SearchCategory.Artists).items
+        val artist = client.artist((artists.first() as SearchItem.Artist).id)
+        assertTrue(artist.topTracks.isNotEmpty())
+        val section = artist.sections.first { it.more != null }
+        assertTrue(client.releases(section.more!!).items.isNotEmpty())
+        val album = client.search("random access memories", SearchCategory.Albums).items.first() as SearchItem.Album
+        assertTrue(client.album(album.id).tracks.isNotEmpty())
+        val playlist = client.search("daft punk", SearchCategory.Playlists).items.first() as SearchItem.Playlist
+        assertTrue(client.collection(playlist.id).tracks.isNotEmpty())
     }
 
     @Test fun youTubePlaylist() =

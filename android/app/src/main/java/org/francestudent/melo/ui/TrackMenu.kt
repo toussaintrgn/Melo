@@ -29,6 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
+import org.francestudent.melo.model.AlbumRoute
+import org.francestudent.melo.model.ArtistRoute
+import org.francestudent.melo.model.Route
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerViewModel
 
@@ -46,6 +49,7 @@ fun TrackMenu(
     var isOpen by remember { mutableStateOf(false) }
     var picksPlaylist by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val openPage = LocalOpenPage.current
     Box {
         ActionIcon(R.drawable.ic_more, R.string.more, tint = tint) { isOpen = true }
         DropdownMenu(
@@ -70,7 +74,7 @@ fun TrackMenu(
                     MenuAction(R.string.download) { library.download(listOf(track)) }
                 },
             )
-            for (action in actions + extras) {
+            for (action in actions + pageActions(track, openPage) + extras) {
                 DropdownMenuItem(
                     text = { Text(stringResource(action.label), style = Type.body()) },
                     onClick = {
@@ -81,7 +85,18 @@ fun TrackMenu(
             }
         }
     }
-    if (picksPlaylist) PlaylistPicker(track, library, onClose = { picksPlaylist = false })
+    if (picksPlaylist) PlaylistPicker(listOf(track), library, onClose = { picksPlaylist = false })
+}
+
+private fun pageActions(track: Track, open: ((Route) -> Unit)?): List<MenuAction> {
+    if (open == null) return emptyList()
+    val artist = HomeContent.mainArtist(track.artistName)
+    return listOfNotNull(
+        MenuAction(R.string.go_to_artist) { open(ArtistRoute(track.artistId, artist)) }.takeIf { artist.isNotEmpty() },
+        track.albumId?.let { id ->
+            MenuAction(R.string.go_to_album) { open(AlbumRoute(id, track.albumTitle.orEmpty())) }
+        },
+    )
 }
 
 /** Shares the YouTube Music link of [track]. */
@@ -94,11 +109,11 @@ private fun Context.share(track: Track) {
 }
 
 @Composable
-private fun PlaylistPicker(track: Track, library: LibraryViewModel, onClose: () -> Unit) {
+fun PlaylistPicker(tracks: List<Track>, library: LibraryViewModel, suggestedName: String = "", onClose: () -> Unit) {
     val playlists by library.playlists.collectAsStateWithLifecycle()
     var createsNew by remember { mutableStateOf(false) }
     if (createsNew) {
-        NameDialog(R.string.new_playlist, "", onClose) { library.createPlaylist(it, listOf(track)) }
+        NameDialog(R.string.new_playlist, suggestedName, onClose) { library.createPlaylist(it, tracks) }
         return
     }
     AlertDialog(
@@ -112,7 +127,7 @@ private fun PlaylistPicker(track: Track, library: LibraryViewModel, onClose: () 
                         Modifier
                             .fillMaxWidth()
                             .clickable {
-                                library.addToPlaylist(playlist.id, track)
+                                library.addToPlaylist(playlist.id, tracks)
                                 onClose()
                             }
                             .padding(vertical = 12.dp),

@@ -46,21 +46,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.francestudent.melo.model.Route
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
+import org.francestudent.melo.ui.CatalogScreen
 import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.HomeScreen
 import org.francestudent.melo.ui.LibraryScreen
 import org.francestudent.melo.ui.LibraryViewModel
 import org.francestudent.melo.ui.LocalBarSpace
+import org.francestudent.melo.ui.LocalOpenPage
 import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
 import org.francestudent.melo.ui.MiniPlayer
+import org.francestudent.melo.ui.Navigator
 import org.francestudent.melo.ui.Palette
 import org.francestudent.melo.ui.SearchScreen
 import org.francestudent.melo.ui.SearchViewModel
 import org.francestudent.melo.ui.Type
 import org.francestudent.melo.ui.glass
+import org.francestudent.melo.ui.rememberNavigator
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,9 +90,16 @@ private fun MeloApp(player: PlayerViewModel = viewModel()) {
     val showsPlayer = isPlayerOpen && state.track != null
     val library: LibraryViewModel = viewModel()
 
-    MainScreen(state, player, library, viewModel(), onOpenPlayer = { isPlayerOpen = true })
+    val navigator = rememberNavigator(Tab.Home)
+    MainScreen(state, player, library, viewModel(), navigator = navigator, onOpenPlayer = { isPlayerOpen = true })
     AnimatedVisibility(showsPlayer, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-        FullPlayer(state, player, library, onClose = { isPlayerOpen = false })
+        val openPage = { route: Route ->
+            isPlayerOpen = false
+            navigator.open(route)
+        }
+        CompositionLocalProvider(LocalOpenPage provides openPage) {
+            FullPlayer(state, player, library, onClose = { isPlayerOpen = false })
+        }
     }
     BackHandler(enabled = showsPlayer) { isPlayerOpen = false }
 }
@@ -100,15 +112,26 @@ fun MainScreen(
     library: LibraryViewModel,
     search: SearchViewModel,
     initialTab: Tab = Tab.Home,
+    navigator: Navigator = rememberNavigator(initialTab),
     onOpenPlayer: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val tab = navigator.tab
+    val page = navigator.page
+    // Always present, so that closing the full player keeps the priority.
+    BackHandler(enabled = page != null) { navigator.back() }
     val tabStates = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize()) {
         MarbleBackdrop()
-        CompositionLocalProvider(LocalBarSpace provides if (state.track != null) 140.dp else 80.dp) {
+        CompositionLocalProvider(
+            LocalBarSpace provides if (state.track != null) 140.dp else 80.dp,
+            LocalOpenPage provides navigator::open,
+        ) {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                tabStates.SaveableStateProvider(tab.name) {
+                tabStates.SaveableStateProvider(navigator.key) {
+                    if (page != null) {
+                        CatalogScreen(page, player, library, state, onBack = navigator::back)
+                        return@SaveableStateProvider
+                    }
                     when (tab) {
                         Tab.Home -> HomeScreen(
                             library,
@@ -116,9 +139,9 @@ fun MainScreen(
                             state,
                             onSearch = {
                                 if (it.isNotEmpty()) search.setQuery(it)
-                                tab = Tab.Search
+                                navigator.showRoot(Tab.Search)
                             },
-                            onLibrary = { tab = Tab.Library },
+                            onLibrary = { navigator.showRoot(Tab.Library) },
                         )
                         Tab.Library -> LibraryScreen(library, player, state)
                         Tab.Search -> SearchScreen(search, player, library, state)
@@ -131,7 +154,7 @@ fun MainScreen(
             Arrangement.spacedBy(8.dp),
         ) {
             MiniPlayer(state, player, onOpenPlayer)
-            TabBar(tab) { tab = it }
+            TabBar(tab, navigator::select)
         }
     }
 }

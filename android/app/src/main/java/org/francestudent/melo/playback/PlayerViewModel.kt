@@ -79,6 +79,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun addToQueue(track: Track) = enqueue(track) { mediaItemCount }
 
+    fun addToQueue(tracks: List<Track>) {
+        if (tracks.isEmpty()) return
+        if (_state.value.track == null) return play(tracks, 0)
+        control { addMediaItems(tracks.map { it.toMediaItem() }) }
+    }
+
     private fun enqueue(track: Track, position: MediaController.() -> Int) {
         if (_state.value.track == null) return play(listOf(track), 0)
         control { addMediaItem(position(), track.toMediaItem()) }

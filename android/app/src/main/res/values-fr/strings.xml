@@ -128,4 +128,16 @@
         <item quantity="one">%d titre retiré</item>
         <item quantity="other">%d titres retirés</item>
     </plurals>
+    <string name="all">Tout</string>
+    <string name="artists">Artistes</string>
+    <string name="albums">Albums</string>
+    <string name="album">Album</string>
+    <string name="playlist">Playlist</string>
+    <string name="popular">Titres populaires</string>
+    <string name="about">À propos</string>
+    <string name="read_more">Lire la suite</string>
+    <string name="read_less">Réduire</string>
+    <string name="go_to_artist">Voir l\'artiste</string>
+    <string name="go_to_album">Voir l\'album</string>
+    <string name="page_failed">Impossible de charger cette page.</string>
 </resources>

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.francestudent.melo.R
 import org.francestudent.melo.data.PlaylistSummary
+import org.francestudent.melo.model.ArtistRoute
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
@@ -55,6 +56,7 @@ fun HomeScreen(
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     page?.let { return LibraryPage(it, library, player, playing, onBack = { page = null }) }
 
+    val openPage = LocalOpenPage.current
     val history by library.history.collectAsStateWithLifecycle()
     val favorites by library.favorites.collectAsStateWithLifecycle()
     val playlists by library.playlists.collectAsStateWithLifecycle()
@@ -82,7 +84,7 @@ fun HomeScreen(
             Shelf(stringResource(R.string.your_artists)) {
                 for (artist in home.artists) {
                     val subtitle = stringResource(R.string.artist)
-                    ArtworkCard(artist.name, subtitle, 104.dp, isRound = true, onClick = { onSearch(artist.name) }) {
+                    ArtworkCard(artist.name, subtitle, 104.dp, isRound = true, onClick = { openPage?.invoke(ArtistRoute(artist.id, artist.name)) }) {
                         Artwork(artist.artworkUrl, it)
                     }
                 }
@@ -258,7 +260,7 @@ private fun GiantList(tracks: List<Track>, player: PlayerViewModel, playing: Pla
 }
 
 @Composable
-private fun Shelf(title: String, action: Pair<Int, () -> Unit>? = null, cards: @Composable () -> Unit) {
+fun Shelf(title: String, action: Pair<Int, () -> Unit>? = null, cards: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionHeader(title, action = action)
         Row(
