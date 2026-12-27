@@ -1,6 +1,7 @@
 package org.francestudent.melo.playback
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
@@ -23,12 +24,15 @@ data class SavedQueue(
     val positionMs: Long,
     val isShuffled: Boolean = false,
     val repeatMode: Int = 0,
+    /** Indices of [tracks] in the order they are played, when shuffled. */
+    val order: List<Int> = emptyList(),
 ) {
     fun toJson(): String = buildJsonObject {
         put("index", index)
         put("positionMs", positionMs)
         put("isShuffled", isShuffled)
         put("repeatMode", repeatMode)
+        putJsonArray("order") { order.forEach { add(it) } }
         putJsonArray("tracks") {
             for (track in tracks) {
                 addJsonObject {
@@ -71,6 +75,8 @@ data class SavedQueue(
                 positionMs = root.getValue("positionMs").jsonPrimitive.long.coerceAtLeast(0),
                 isShuffled = root.getValue("isShuffled").jsonPrimitive.boolean,
                 repeatMode = root.getValue("repeatMode").jsonPrimitive.int.takeIf { it in 0..2 } ?: 0,
+                order = root["order"]?.jsonArray?.map { it.jsonPrimitive.int }.orEmpty()
+                    .takeIf { it.sorted() == tracks.indices.toList() }.orEmpty(),
             ).takeIf { it.index in tracks.indices }
         }.getOrNull()
     }

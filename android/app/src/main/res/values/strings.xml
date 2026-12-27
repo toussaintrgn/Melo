@@ -57,7 +57,7 @@
     <string name="import_failed">Import failed. Check your connection and try again.</string>
     <string name="imported_playlist">Imported playlist</string>
     <plurals name="track_count">
- <item quantity="one">%d song</item>
+        <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
     <string name="search">Search</string>
@@ -118,5 +118,15 @@
     <plurals name="play_count">
         <item quantity="one">%d play</item>
         <item quantity="other">%d plays</item>
+    </plurals>
+    <string name="queue_options">Queue options</string>
+    <string name="save_as_playlist">Save as playlist</string>
+    <string name="clear_queue">Clear the queue</string>
+    <string name="clear_queue_question">Clear the queue? The current song keeps playing.</string>
+    <string name="undo">Undo</string>
+    <string name="reorder">Reorder</string>
+    <plurals name="tracks_removed">
+        <item quantity="one">%d song removed</item>
+        <item quantity="other">%d songs removed</item>
     </plurals>
 </resources>

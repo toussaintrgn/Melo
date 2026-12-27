@@ -9,6 +9,7 @@ import org.francestudent.melo.data.LibraryDatabase
 import org.francestudent.melo.data.StreamResolver
 import org.francestudent.melo.offline.Downloads
 import org.francestudent.melo.offline.OfflineFiles
+import org.francestudent.melo.playback.QueueEditor
 import org.francestudent.melo.playback.QueueStore
 import org.francestudent.melo.playback.SleepTimer
 import java.io.File
@@ -31,6 +32,9 @@ class AppGraph(context: Context) {
 
     /** Set by the player screen, applied by the playback service. */
     val sleepTimer = MutableStateFlow<SleepTimer?>(null)
+
+    /** Provided by the playback service while it runs. Main thread only. */
+    var queueEditor: QueueEditor? = null
 }
 
 val Context.graph: AppGraph get() = (applicationContext as MeloApplication).graph

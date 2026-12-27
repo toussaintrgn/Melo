@@ -24,6 +24,7 @@ class PlaybackStateTest {
         positionMs = 42_000,
         isShuffled = true,
         repeatMode = 2,
+        order = listOf(1, 0),
     )
 
     @Test
@@ -40,6 +41,12 @@ class PlaybackStateTest {
         assertNull(SavedQueue.fromJson(queue.toJson().dropLast(10)))
         assertNull(SavedQueue.fromJson(queue.copy(index = 2).toJson()))
         assertNull(SavedQueue.fromJson(queue.copy(tracks = emptyList(), index = 0).toJson()))
+    }
+
+    @Test
+    fun invalidOrderIsIgnored() {
+        val damaged = SavedQueue.fromJson(queue.copy(order = listOf(1, 1)).toJson())
+        assertEquals(queue.copy(order = emptyList()), damaged)
     }
 
     @Test

@@ -30,9 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -50,7 +47,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,7 +70,6 @@ import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
-import kotlin.math.absoluteValue
 
 private data class Progress(val positionMs: Long = 0, val durationMs: Long = 0) {
     val fraction get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -353,40 +348,6 @@ private fun QueueSheet(
         Box {
             MarbleBackdrop(Modifier.matchParentSize())
             Queue(track, state, player, library)
-        }
-    }
-}
-
-@Composable
-fun Queue(track: Track, state: PlayerState, player: PlayerViewModel, library: LibraryViewModel) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) {
-                Spacer(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Palette.dimmed))
-            }
-            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) {
-                Line(stringResource(R.string.queue), Type.heading(18.7.sp))
-            }
-            SectionHeader(stringResource(R.string.now_playing), Modifier.padding(vertical = 8.dp))
-            TrackRow(track, isCurrent = true, onClick = {}, isPlaying = state.isPlaying) {
-                TrackMenu(track, player, library)
-            }
-            SectionHeader(stringResource(R.string.up_next), Modifier.padding(top = 20.dp, bottom = 8.dp))
-            if (state.upcoming.isEmpty()) {
-                Text(
-                    stringResource(R.string.queue_empty),
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(14.dp),
-                    Palette.textSecondary,
-                    style = Type.body(15.sp),
-                )
-            }
-        }
-        items(state.upcoming) { entry ->
-            TrackRow(entry.track, isCurrent = false, onClick = { player.jumpTo(entry.index) }) {
-                ActionIcon(R.drawable.ic_close, R.string.remove, size = 20.dp, tint = Palette.textSecondary) {
-                    player.remove(entry.index)
-                }
-            }
         }
     }
 }

@@ -61,6 +61,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Replaces the queue with [tracks] and starts at [index]. */
     fun play(tracks: List<Track>, index: Int) = control {
+        forgetRemoval()
         shuffleModeEnabled = false
         setMediaItems(tracks.map { it.toMediaItem() }, index, 0)
         prepare()
@@ -101,7 +102,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun jumpTo(index: Int) = control { seekToDefaultPosition(index); prepare(); play() }
 
-    fun remove(index: Int) = control { removeMediaItem(index) }
+    private val editor get() = getApplication<Application>().graph.queueEditor
+    private val _lastRemoval = MutableStateFlow<QueueRemoval?>(null)
+
+    /** What [undoRemoval] would put back. */
+    val lastRemoval: StateFlow<QueueRemoval?> = _lastRemoval.asStateFlow()
+
+    fun remove(entry: QueueEntry) {
+        editor?.remove(entry)?.let { _lastRemoval.value = it }
+    }
+
+    /** The current track goes on. */
+    fun clearQueue() {
+        editor?.clearUpcoming()?.let { _lastRemoval.value = it }
+    }
+
+    fun undoRemoval() {
+        _lastRemoval.value?.let { editor?.restore(it) }
+        forgetRemoval()
+    }
+
+    fun forgetRemoval() {
+        _lastRemoval.value = null
+    }
+
+    /** Moves [entry] to the place of [target]; false when the queue has changed in the meantime. */
+    fun move(entry: QueueEntry, target: QueueEntry): Boolean = editor?.move(entry, target) ?: false
+
+    /** The whole queue, in the order it is played. */
+    fun queueTracks(): List<Track> = editor?.tracks().orEmpty()
 
     fun toggleShuffle() = control { shuffleModeEnabled = !shuffleModeEnabled }
 

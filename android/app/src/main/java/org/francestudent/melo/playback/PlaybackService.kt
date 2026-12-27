@@ -24,6 +24,7 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -67,6 +68,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.setShuffleOrder(MeloShuffleOrder(emptyList()) { player.currentMediaItemIndex })
         player.addListener(PlayerEvents(player))
+        graph.queueEditor = QueueEditor(player)
 
         val preferences = getSharedPreferences("playback", MODE_PRIVATE)
         player.setPlaybackSpeed(preferences.getFloat(KEY_SPEED, 1f))
@@ -99,9 +101,11 @@ class PlaybackService : MediaSessionService() {
         player.setMediaItems(saved.tracks.map { it.toMediaItem().withStreamUri() }, saved.index, saved.positionMs)
         player.repeatMode = saved.repeatMode
         player.shuffleModeEnabled = saved.isShuffled
+        if (saved.isShuffled && saved.order.isNotEmpty()) graph.queueEditor?.setPlayOrder(saved.order)
     }
 
     private suspend fun keepQueueSaved(player: ExoPlayer) {
+        var pending: Job? = null
         player.addListener(object : Player.Listener {
             override fun onEvents(eventPlayer: Player, events: Player.Events) {
                 val isWorthSaving = events.containsAny(
@@ -112,7 +116,13 @@ class PlaybackService : MediaSessionService() {
                     Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
                     Player.EVENT_REPEAT_MODE_CHANGED,
                 )
-                if (isWorthSaving) saveQueue(player)
+                if (!isWorthSaving) return
+                // Several changes in a row are written once.
+                pending?.cancel()
+                pending = scope.launch {
+                    delay(SAVE_DELAY_MS)
+                    saveQueue(player)
+                }
             }
         })
         while (true) {
@@ -135,6 +145,7 @@ class PlaybackService : MediaSessionService() {
             positionMs = if (player.playbackState == Player.STATE_ENDED) 0 else player.currentPosition,
             isShuffled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+            order = if (player.shuffleModeEnabled) player.playOrder() else emptyList(),
         )
     }
 
@@ -154,6 +165,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        graph.queueEditor = null
         graph.sleepTimer.value = null
         session?.run {
             (player as? ExoPlayer)?.let(::snapshot)?.let(graph.queueStore::write)
@@ -242,6 +254,7 @@ class PlaybackService : MediaSessionService() {
     private companion object {
         const val MAX_SKIPS = 3
         const val KEY_SPEED = "speed"
+        const val SAVE_DELAY_MS = 300L
         const val SAVE_INTERVAL_MS = 10_000L
         const val FADE_STEP_MS = 250L
 
