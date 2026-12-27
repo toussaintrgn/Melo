@@ -142,8 +142,14 @@ fun SearchScreen(
                 }
                 if (state.continuation != null) {
                     item(key = "more") {
-                        LaunchedEffect(state.continuation) { search.loadMore() }
-                        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator() }
+                        if (!state.loadMoreFailed) LaunchedEffect(state.continuation) { search.loadMore() }
+                        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+                            if (state.loadMoreFailed) {
+                                MeloButton(R.string.load_more_results, primary = false) { search.loadMore() }
+                            } else {
+                                CircularProgressIndicator()
+                            }
+                        }
                     }
                 }
             }

@@ -144,4 +144,18 @@
     <string name="start_radio">Lancer la radio</string>
     <string name="search_empty_title">Aucun résultat</string>
     <string name="search_empty_message">Essaie avec d\'autres mots ou un autre filtre.</string>
+    <string name="lyrics">Paroles</string>
+    <string name="lyrics_not_found">Aucune parole trouvée pour ce titre.</string>
+    <string name="lyrics_failed">Impossible de charger les paroles. Vérifie ta connexion.</string>
+    <string name="lyrics_instrumental">Titre instrumental.</string>
+    <string name="lyrics_plain_source">Paroles non synchronisées · LRCLIB</string>
+    <string name="lyrics_synced_source">Paroles synchronisées · LRCLIB</string>
+    <string name="text_size">Taille du texte</string>
+    <string name="text_larger">Agrandir</string>
+    <string name="text_smaller">Réduire</string>
+    <string name="text_normal">Taille normale</string>
+    <string name="share">Partager</string>
+    <string name="share_extract">Partager un extrait</string>
+    <string name="share_extract_hint">Choisis jusqu\'à %1$d lignes qui se suivent.</string>
+    <string name="load_more_results">Charger plus de résultats</string>
 </resources>

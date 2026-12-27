@@ -71,6 +71,9 @@ interface LibraryDao {
     @Upsert
     suspend fun saveTracks(tracks: List<Track>)
 
+    @Query("SELECT * FROM tracks WHERE id = :id")
+    suspend fun track(id: String): Track?
+
     // Favorites
 
     @Query("SELECT tracks.* FROM favorites JOIN tracks ON tracks.id = trackId ORDER BY addedAt DESC")

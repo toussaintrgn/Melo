@@ -145,4 +145,18 @@
     <string name="start_radio">Start radio</string>
     <string name="search_empty_title">No results</string>
     <string name="search_empty_message">Try other words or another filter.</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="lyrics_not_found">No lyrics found for this song.</string>
+    <string name="lyrics_failed">Could not load the lyrics. Check your connection.</string>
+    <string name="lyrics_instrumental">Instrumental.</string>
+    <string name="lyrics_plain_source">Unsynced lyrics · LRCLIB</string>
+    <string name="lyrics_synced_source">Synced lyrics · LRCLIB</string>
+    <string name="text_size">Text size</string>
+    <string name="text_larger">Larger</string>
+    <string name="text_smaller">Reduce</string>
+    <string name="text_normal">Normal size</string>
+    <string name="share">Share</string>
+    <string name="share_extract">Share an extract</string>
+    <string name="share_extract_hint">Choose up to %1$d consecutive lines.</string>
+    <string name="load_more_results">Load more results</string>
 </resources>

@@ -4,10 +4,12 @@ import kotlinx.coroutines.runBlocking
 import org.francestudent.melo.data.ImportReading
 import org.francestudent.melo.data.ImportSource
 import org.francestudent.melo.data.InnerTubeClient
+import org.francestudent.melo.data.LyricsService
 import org.francestudent.melo.data.PlaylistImporter
 import org.francestudent.melo.data.SearchCategory
 import org.francestudent.melo.data.StreamResolver
 import org.francestudent.melo.model.SearchItem
+import org.francestudent.melo.model.Track
 import org.francestudent.melo.offline.OfflineFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -87,5 +89,9 @@ class LiveTest {
         assertTrue(tracks.size > 10)
  assertEquals("khnokW3Mw24", tracks.first().id)
     }
-}
 
+    @Test fun lyrics() = runBlocking {
+        val track = Track("a", "Get Lucky", "Daft Punk", durationSeconds = 369)
+        assertTrue(checkNotNull(LyricsService().find(track)).lyrics.synced.size > 10)
+    }
+}

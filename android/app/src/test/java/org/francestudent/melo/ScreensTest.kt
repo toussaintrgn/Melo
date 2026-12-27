@@ -19,6 +19,7 @@ import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import kotlinx.coroutines.runBlocking
 import org.francestudent.melo.data.InnerTubeParser
+import org.francestudent.melo.data.Lyrics
 import org.francestudent.melo.model.Track
 import org.francestudent.melo.playback.PlaybackService
 import org.francestudent.melo.playback.PlayerState
@@ -31,6 +32,8 @@ import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.IMPORT
 import org.francestudent.melo.ui.LibraryPage
 import org.francestudent.melo.ui.LibraryViewModel
+import org.francestudent.melo.ui.LyricsPage
+import org.francestudent.melo.ui.LyricsState
 import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
 import org.francestudent.melo.ui.PageRow
@@ -116,6 +119,8 @@ class ScreensTest {
                 Queue(tracks[0], playing, player, library)
             }
         }
+        val sung = Lyrics(Lyrics.parseLrc("[00:01.00]Première ligne\n[00:05.00]La ligne chantée\n[00:09.00]La suite"))
+        draw("lyrics") { LyricsPage(tracks[0], LyricsState.Loaded(sung), { 6000 }, {}, {}, {}) }
         draw("favorites") { page(FAVORITES) }
         draw("history") { page("history") }
         draw("downloads") { page("downloads") }

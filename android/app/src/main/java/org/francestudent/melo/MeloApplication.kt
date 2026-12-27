@@ -9,6 +9,7 @@ import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.LibraryDatabase
 import org.francestudent.melo.data.StreamResolver
 import org.francestudent.melo.offline.Downloads
+import org.francestudent.melo.offline.LyricsLoader
 import org.francestudent.melo.offline.OfflineFiles
 import org.francestudent.melo.playback.QueueEditor
 import org.francestudent.melo.playback.QueueStore
@@ -28,6 +29,7 @@ class AppGraph(context: Context) {
 
     // Not backed up: the audio can be downloaded again.
     val offlineFiles = OfflineFiles(File(context.noBackupFilesDir, "offline"), streams)
+    val lyrics = LyricsLoader(offlineFiles)
     val downloads = Downloads(context, library, offlineFiles)
 
     val queueStore = QueueStore(File(context.noBackupFilesDir, "queue.json"))

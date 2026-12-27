@@ -28,6 +28,8 @@ data class SearchState(
     val continuation: String? = null,
     val isLoading: Boolean = false,
     val hasFailed: Boolean = false,
+    /** The next page could not be loaded: it is asked again by hand. */
+    val loadMoreFailed: Boolean = false,
     /** True once results (even empty ones) match the current query. */
     val isComplete: Boolean = false,
 ) {
@@ -81,7 +83,8 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         _state.update {
             it.copy(
                 query = query, submitted = query, suggestions = emptyList(), recents = searches,
-                items = emptyList(), continuation = null, isLoading = true, hasFailed = false, isComplete = false,
+                items = emptyList(), continuation = null, isLoading = true, hasFailed = false, loadMoreFailed = false,
+                isComplete = false,
             )
         }
         val category = _state.value.category
@@ -117,7 +120,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
         val current = _state.value
         val token = current.continuation ?: return
         if (current.isLoading) return
-        _state.update { it.copy(isLoading = true) }
+        _state.update { it.copy(isLoading = true, loadMoreFailed = false) }
         job = viewModelScope.launch {
             try {
                 val page = client.more(token, current.category)
@@ -129,7 +132,7 @@ class SearchViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } catch (_: IOException) {
                 // The results already shown stay usable.
-                _state.update { it.copy(continuation = null, isLoading = false) }
+                _state.update { it.copy(isLoading = false, loadMoreFailed = true) }
             }
         }
     }

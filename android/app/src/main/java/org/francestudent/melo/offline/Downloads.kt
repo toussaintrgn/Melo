@@ -72,7 +72,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 runBlocking { library.updateDownload(trackId, DownloadStatus.Pending, progress) }
             }
             // Removed by the user while it was finishing.
-            if (library.updateDownload(trackId, DownloadStatus.Done, 1f) == 0) files.delete(trackId)
+            if (library.updateDownload(trackId, DownloadStatus.Done, 1f) == 0) {
+                files.delete(trackId)
+            } else {
+                saveLyrics(library.track(trackId))
+            }
             Result.success()
         } catch (error: IOException) {
             if (error !is StreamUnavailableException && runAttemptCount < MAX_RETRIES) {
@@ -81,6 +85,14 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) : Coroutine
                 library.updateDownload(trackId, DownloadStatus.Failed, 0f)
                 Result.failure()
             }
+        }
+    }
+
+    /** Optional: the download is complete without them, and opening the lyrics tries again. */
+    private suspend fun saveLyrics(track: Track?) {
+        try {
+            if (track != null) applicationContext.graph.lyrics.load(track)
+        } catch (_: IOException) {
         }
     }
 

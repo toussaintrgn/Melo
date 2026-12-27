@@ -1,13 +1,16 @@
 package org.francestudent.melo.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -117,6 +120,7 @@ fun MiniPlayer(state: PlayerState, player: PlayerViewModel, onOpen: () -> Unit, 
 fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryViewModel, onClose: () -> Unit) {
     val track = state.track ?: return
     var showsQueue by rememberSaveable { mutableStateOf(false) }
+    var showsLyrics by rememberSaveable { mutableStateOf(false) }
     val close by rememberUpdatedState(onClose)
     val scope = rememberCoroutineScope()
     val drag = remember { Animatable(0f) }
@@ -149,10 +153,13 @@ fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryView
                     TitleRow(track, state, library)
                     SeekBar(player, track.id)
                     TransportControls(state, player)
-                    SecondaryControls(state, player, onQueue = { showsQueue = true })
+                    SecondaryControls(state, player, onLyrics = { showsLyrics = true }, onQueue = { showsQueue = true })
                 }
             }
         }
+    }
+    AnimatedVisibility(showsLyrics, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        LyricsScreen(track, player, onClose = { showsLyrics = false })
     }
     if (showsQueue) QueueSheet(track, state, player, library, onClose = { showsQueue = false })
 }
@@ -311,9 +318,15 @@ private fun TransportControls(state: PlayerState, player: PlayerViewModel) {
 }
 
 @Composable
-private fun SecondaryControls(state: PlayerState, player: PlayerViewModel, onQueue: () -> Unit) {
+private fun SecondaryControls(
+    state: PlayerState,
+    player: PlayerViewModel,
+    onLyrics: () -> Unit,
+    onQueue: () -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Toggle(R.drawable.ic_shuffle, R.string.shuffle, state.isShuffled, player::toggleShuffle)
+        Toggle(R.drawable.ic_lyrics, R.string.lyrics, isOn = false, onClick = onLyrics)
         Toggle(R.drawable.ic_queue, R.string.queue, isOn = false, onClick = onQueue)
         Toggle(
             if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,

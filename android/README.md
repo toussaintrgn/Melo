@@ -34,7 +34,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 - [x] Reprise du titre, de la position et de la file à la réouverture
 - [x] Réorganiser la file par glisser-déposer, la vider, l'enregistrer comme playlist, annuler un retrait
 - [x] Radio à partir d'un titre
-- [ ] Paroles synchronisées (LRCLIB) en plein écran, texte simple, taille réglable, extrait à partager en image
+- [x] Paroles synchronisées (LRCLIB) en plein écran, texte simple, taille réglable, extrait à partager en image
 - [ ] Clips vidéo dans le grand lecteur
 - [x] Minuterie de veille : durées prédéfinies ou libre, fin du titre
 - [x] Vitesse de lecture de ×0,5 à ×2
@@ -76,7 +76,7 @@ Comparaison avec Melo 0.8.0 sur iPhone. Cocher une ligne quand la fonction arriv
 - [ ] Icône sur les titres téléchargés dans les listes
 - [ ] Supprimer en une fois les téléchargements d'une playlist, ou tous les téléchargements
 - [ ] Téléchargement automatique des nouveaux titres d'une playlist
-- [ ] Paroles enregistrées avec les titres téléchargés
+- [x] Paroles enregistrées avec les titres téléchargés
 
 ### Import de playlists
 

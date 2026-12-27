@@ -3,7 +3,9 @@ package org.francestudent.melo.offline
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.francestudent.melo.data.Http
+import org.francestudent.melo.data.LyricsRecord
 import org.francestudent.melo.data.StreamResolver
+import org.francestudent.melo.data.parseJson
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -19,6 +21,17 @@ class OfflineFiles(
 ) {
     /** Local playlist of a fully downloaded track. */
     fun playlist(trackId: String): File? = File(folder(trackId), PLAYLIST).takeIf { it.exists() }
+
+    fun lyrics(trackId: String): LyricsRecord? = try {
+        File(folder(trackId), LYRICS).takeIf { it.exists() }?.let { LyricsRecord.from(parseJson(it.readText())) }
+    } catch (_: IOException) {
+        null
+    }
+
+    /** Ignored when the track is not downloaded. */
+    fun saveLyrics(trackId: String, record: LyricsRecord) {
+        if (playlist(trackId) != null) writeWhole(File(folder(trackId), LYRICS)) { it.writeText(record.toJson()) }
+    }
 
     fun delete(trackId: String) {
         folder(trackId).deleteRecursively()
@@ -73,6 +86,7 @@ class OfflineFiles(
 
     companion object {
         private const val PLAYLIST = "index.m3u8"
+        private const val LYRICS = "lyrics.json"
         private val unsupportedTags = listOf("#EXT-X-MAP", "#EXT-X-KEY", "#EXT-X-BYTERANGE")
 
         private fun segmentName(index: Int) = "$index.aac"
