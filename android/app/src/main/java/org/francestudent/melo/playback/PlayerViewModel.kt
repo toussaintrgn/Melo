@@ -2,6 +2,7 @@ package org.francestudent.melo.playback
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.media3.common.C
@@ -11,6 +12,7 @@ import androidx.media3.session.SessionToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.francestudent.melo.graph
 import org.francestudent.melo.model.Track
 
 /** [index] is the position in the player's list, which differs from the play order when shuffled. */
@@ -25,6 +27,7 @@ data class PlayerState(
     val hasNext: Boolean = false,
     val isShuffled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val speed: Float = 1f,
     val upcoming: List<QueueEntry> = emptyList(),
 )
 
@@ -110,6 +113,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setSpeed(speed: Float) = control { setPlaybackSpeed(speed) }
+
+    val sleepTimer: StateFlow<SleepTimer?> = application.graph.sleepTimer.asStateFlow()
+
+    /** Pauses after [minutes], or at the end of the track when `null`. */
+    fun startSleepTimer(minutes: Int?) {
+        getApplication<Application>().graph.sleepTimer.value = SleepTimer(minutes, SystemClock.elapsedRealtime())
+    }
+
+    fun cancelSleepTimer() {
+        getApplication<Application>().graph.sleepTimer.value = null
+    }
+
     private inline fun control(action: MediaController.() -> Unit) {
         controller?.action()
     }
@@ -124,6 +140,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             hasNext = player.hasNextMediaItem(),
             isShuffled = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+            speed = player.playbackParameters.speed,
             upcoming = upcoming(player),
         )
     }

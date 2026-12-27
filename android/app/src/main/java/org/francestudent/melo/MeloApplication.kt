@@ -3,11 +3,14 @@ package org.francestudent.melo
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.francestudent.melo.data.InnerTubeClient
 import org.francestudent.melo.data.LibraryDatabase
 import org.francestudent.melo.data.StreamResolver
 import org.francestudent.melo.offline.Downloads
 import org.francestudent.melo.offline.OfflineFiles
+import org.francestudent.melo.playback.QueueStore
+import org.francestudent.melo.playback.SleepTimer
 import java.io.File
 
 class MeloApplication : Application() {
@@ -23,6 +26,11 @@ class AppGraph(context: Context) {
     // Not backed up: the audio can be downloaded again.
     val offlineFiles = OfflineFiles(File(context.noBackupFilesDir, "offline"), streams)
     val downloads = Downloads(context, library, offlineFiles)
+
+    val queueStore = QueueStore(File(context.noBackupFilesDir, "queue.json"))
+
+    /** Set by the player screen, applied by the playback service. */
+    val sleepTimer = MutableStateFlow<SleepTimer?>(null)
 }
 
 val Context.graph: AppGraph get() = (applicationContext as MeloApplication).graph

@@ -1,5 +1,7 @@
 package org.francestudent.melo.ui
 
+import android.content.Context
+import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -7,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,12 +41,19 @@ fun TrackMenu(
     player: PlayerViewModel,
     library: LibraryViewModel,
     extras: List<MenuAction> = emptyList(),
+    tint: Color = Palette.textSecondary,
 ) {
     var isOpen by remember { mutableStateOf(false) }
     var picksPlaylist by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     Box {
-        ActionIcon(R.drawable.ic_more, R.string.more) { isOpen = true }
-        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+        ActionIcon(R.drawable.ic_more, R.string.more, tint = tint) { isOpen = true }
+        DropdownMenu(
+            expanded = isOpen,
+            onDismissRequest = { isOpen = false },
+            shape = RoundedCornerShape(14.dp),
+            containerColor = Palette.elevated,
+        ) {
             val favorites by library.favorites.collectAsStateWithLifecycle()
             val downloads by library.downloads.collectAsStateWithLifecycle()
             val isFavorite = favorites.any { it.id == track.id }
@@ -52,6 +63,7 @@ fun TrackMenu(
                 MenuAction(R.string.add_to_queue) { player.addToQueue(track) },
                 MenuAction(if (isFavorite) R.string.unlike else R.string.like) { library.toggleFavorite(track) },
                 MenuAction(R.string.add_to_playlist) { picksPlaylist = true },
+                MenuAction(R.string.share_track) { context.share(track) },
                 if (isDownloaded) {
                     MenuAction(R.string.remove_download) { library.removeDownload(track.id) }
                 } else {
@@ -60,7 +72,7 @@ fun TrackMenu(
             )
             for (action in actions + extras) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(action.label)) },
+                    text = { Text(stringResource(action.label), style = Type.body()) },
                     onClick = {
                         isOpen = false
                         action.run()
@@ -70,6 +82,15 @@ fun TrackMenu(
         }
     }
     if (picksPlaylist) PlaylistPicker(track, library, onClose = { picksPlaylist = false })
+}
+
+/** Shares the YouTube Music link of [track]. */
+private fun Context.share(track: Track) {
+    val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_SUBJECT, "${track.title} – ${track.artistName}")
+        .putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${track.id}")
+    startActivity(Intent.createChooser(send, null))
 }
 
 @Composable
@@ -88,14 +109,15 @@ private fun PlaylistPicker(track: Track, library: LibraryViewModel, onClose: () 
                 items(playlists, key = { it.id }) { playlist ->
                     Text(
                         playlist.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
+                        Modifier
                             .fillMaxWidth()
                             .clickable {
                                 library.addToPlaylist(playlist.id, track)
                                 onClose()
                             }
-                            .padding(vertical = 14.dp),
+                            .padding(vertical = 12.dp),
+                        Palette.text,
+                        style = Type.body(),
                     )
                 }
             }
@@ -150,14 +172,4 @@ fun ConfirmDialog(@StringRes question: Int, @StringRes action: Int, onClose: () 
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
     )
-}
-
-@Composable
-fun FavoriteButton(track: Track, library: LibraryViewModel) {
-    val favorites by library.favorites.collectAsStateWithLifecycle()
-    val isFavorite = favorites.any { it.id == track.id }
-    ActionIcon(
-        if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
-        if (isFavorite) R.string.unlike else R.string.like,
-    ) { library.toggleFavorite(track) }
 }

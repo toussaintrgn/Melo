@@ -1,18 +1,32 @@
 package org.francestudent.melo.ui
 
-import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -20,46 +34,47 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.francestudent.melo.R
+import org.francestudent.melo.model.Track
 import org.francestudent.melo.model.formatDuration
 import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
+import kotlin.math.absoluteValue
 
 private data class Progress(val positionMs: Long = 0, val durationMs: Long = 0) {
     val fraction get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
@@ -74,47 +89,32 @@ private fun rememberProgress(player: PlayerViewModel, trackId: String?): State<P
         }
     }
 
+/** Floating capsule above the tab bar. */
 @Composable
 fun MiniPlayer(state: PlayerState, player: PlayerViewModel, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val track = state.track ?: return
-    val progress by rememberProgress(player, track.id)
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        shadowElevation = 6.dp,
-        modifier = modifier.fillMaxWidth().padding(8.dp),
+    Row(
+        modifier.fillMaxWidth().glass().clickable(onClick = onOpen).heightIn(min = 48.dp).padding(horizontal = 12.dp),
+        Arrangement.spacedBy(10.dp),
+        Alignment.CenterVertically,
     ) {
-        Column(Modifier.clickable(onClick = onOpen)) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Artwork(track.artworkUrl, 44.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        if (state.hasFailed) stringResource(R.string.playback_failed) else track.artistName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (state.hasFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = player::togglePlay) { PlayIcon(state) }
-                ActionIcon(R.drawable.ic_next, R.string.next, enabled = state.hasNext, onClick = player::next)
+        Artwork(track.artworkUrl, 34.dp)
+        Column(Modifier.weight(1f)) {
+            Line(track.title, Type.body(15.sp, FontWeight.SemiBold))
+            when {
+                state.hasFailed -> Line(stringResource(R.string.playback_failed), Type.caption2, color = Palette.accent)
+                state.isPlaying && state.isLoading ->
+                    Line(stringResource(R.string.loading), Type.caption2, color = Palette.accent)
+                else -> Line(track.artistName, Type.caption, color = Palette.textSecondary)
             }
-            LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth().height(2.dp))
         }
-    }
-}
-
-@Composable
-private fun PlayIcon(state: PlayerState, modifier: Modifier = Modifier) {
-    if (state.isPlaying && state.isLoading) {
-        CircularProgressIndicator(Modifier.size(24.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-    } else {
-        Icon(
-            painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-            stringResource(if (state.isPlaying) R.string.pause else R.string.play),
-            modifier,
+        ActionIcon(
+            if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
+            if (state.isPlaying) R.string.pause else R.string.play,
+            size = 28.dp,
+            onClick = player::togglePlay,
         )
+        ActionIcon(R.drawable.ic_next, R.string.next, enabled = state.hasNext, onClick = player::next)
     }
 }
 
@@ -122,112 +122,131 @@ private fun PlayIcon(state: PlayerState, modifier: Modifier = Modifier) {
 fun FullPlayer(state: PlayerState, player: PlayerViewModel, library: LibraryViewModel, onClose: () -> Unit) {
     val track = state.track ?: return
     var showsQueue by rememberSaveable { mutableStateOf(false) }
+    val close by rememberUpdatedState(onClose)
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier.safeDrawingPadding().padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                ActionIcon(R.drawable.ic_down, R.string.close, onClick = onClose)
-                FavoriteButton(track, library)
-                IconButton(onClick = { showsQueue = !showsQueue }) {
-                    Icon(painterResource(R.drawable.ic_queue), stringResource(R.string.queue), tint = activeTint(showsQueue))
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                if (showsQueue) {
-                    Queue(state, player)
-                } else {
-                    Record(track.artworkUrl, isSpinning = state.isPlaying && !state.isLoading)
-                }
-            }
-            Text(
-                track.title,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            Text(
-                track.artistName,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (state.hasFailed) {
-                Text(stringResource(R.string.playback_failed), color = MaterialTheme.colorScheme.error)
-            }
-            SeekBar(player, track.id)
-            Controls(state, player)
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun activeTint(isActive: Boolean) =
-    if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-
-@Composable
-private fun Queue(state: PlayerState, player: PlayerViewModel) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Text(
-                stringResource(R.string.queue),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
-        items(state.upcoming) { entry ->
-            TrackRow(entry.track, isCurrent = false, onClick = { player.jumpTo(entry.index) }) {
-                ActionIcon(R.drawable.ic_close, R.string.remove) { player.remove(entry.index) }
-            }
-        }
-    }
-}
-
-/** Spinning record with the artwork as its label. */
-@Composable
-private fun Record(artworkUrl: String?, isSpinning: Boolean) {
-    var angle by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(isSpinning) {
-        if (!isSpinning) return@LaunchedEffect
-        var last = withInfiniteAnimationFrameMillis { it }
-        while (true) {
-            withInfiniteAnimationFrameMillis { now ->
-                // 33⅓ rpm is 0.2° per millisecond; slowed down to stay easy on the eyes.
-                angle = (angle + (now - last) * 0.05f) % 360f
-                last = now
-            }
-        }
-    }
     Box(
-        Modifier.padding(16.dp).aspectRatio(1f).graphicsLayer { rotationZ = angle },
-        contentAlignment = Alignment.Center,
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationY = drag.value }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        if (drag.value > 140.dp.toPx()) close() else scope.launch { drag.animateTo(0f) }
+                    },
+                    onDragCancel = { scope.launch { drag.animateTo(0f) } },
+                ) { _, amount -> scope.launch { drag.snapTo((drag.value + amount).coerceAtLeast(0f)) } }
+            },
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val radius = size.minDimension / 2
-            drawCircle(Color(0xFF14100E), radius)
-            for (groove in 0..14) {
-                drawCircle(
-                    Color.White.copy(alpha = if (groove % 5 == 0) 0.14f else 0.06f),
-                    radius * (0.52f + groove * 0.032f),
-                    style = Stroke(1.dp.toPx()),
-                )
+        MarbleBackdrop()
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val coverSize = minOf(maxWidth - 32.dp, maxHeight * 0.46f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Header(track, player, library, onClose)
+                Spacer(Modifier.heightIn(min = 12.dp).weight(1f))
+                Stage(track, state, player, coverSize)
+                Spacer(Modifier.heightIn(min = 16.dp).weight(1f))
+                Column(
+                    Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
+                    Arrangement.spacedBy(24.dp),
+                ) {
+                    TitleRow(track, state, library)
+                    SeekBar(player, track.id)
+                    TransportControls(state, player)
+                    SecondaryControls(state, player, onQueue = { showsQueue = true })
+                }
             }
         }
-        AsyncImage(
-            model = artworkUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize(0.46f)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+    }
+    if (showsQueue) QueueSheet(track, state, player, library, onClose = { showsQueue = false })
+}
+
+@Composable
+private fun Header(track: Track, player: PlayerViewModel, library: LibraryViewModel, onClose: () -> Unit) {
+    var setsTimer by rememberSaveable { mutableStateOf(false) }
+    var setsSpeed by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        ActionIcon(R.drawable.ic_down, R.string.close, size = 30.dp, onClick = onClose)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Line(stringResource(R.string.now_playing), Type.label(13.sp, FontWeight.Bold), color = Palette.dimmed)
+            track.albumTitle?.let { Line(it, Type.body(12.sp)) }
+        }
+        val extras = listOf(
+            MenuAction(R.string.sleep_timer) { setsTimer = true },
+            MenuAction(R.string.playback_speed) { setsSpeed = true },
         )
-        Box(Modifier.size(12.dp).background(MaterialTheme.colorScheme.background, CircleShape))
+        TrackMenu(track, player, library, extras, tint = Palette.text)
+    }
+    if (setsTimer) SleepTimerDialog(player, onClose = { setsTimer = false })
+    if (setsSpeed) SpeedDialog(player, onClose = { setsSpeed = false })
+}
+
+/** The cover follows the finger, then leaves on the side it was pushed to. */
+@Composable
+private fun Stage(track: Track, state: PlayerState, player: PlayerViewModel, size: Dp) {
+    val scope = rememberCoroutineScope()
+    val swipe = remember { Animatable(0f) }
+    val hasNext by rememberUpdatedState(state.hasNext)
+    var pulled by remember { mutableFloatStateOf(0f) }
+    var isForward by remember { mutableStateOf(true) }
+    val isPlaying = state.isPlaying
+
+    AnimatedContent(
+        track,
+        Modifier
+            .size(size)
+            .graphicsLayer {
+                translationX = swipe.value
+                rotationZ = swipe.value / density / 40
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { pulled = 0f },
+                    onDragCancel = { scope.launch { swipe.animateTo(0f) } },
+                    onDragEnd = {
+                        val limit = 60.dp.toPx()
+                        if (pulled < -limit && hasNext) player.next()
+                        if (pulled > limit) player.previous()
+                        scope.launch { swipe.animateTo(0f, spring(0.85f, Spring.StiffnessMediumLow)) }
+                    },
+                ) { _, amount ->
+                    pulled += amount
+                    isForward = pulled < 0
+                    // Harder to pull when there is nothing after.
+                    val shown = if (pulled < 0 && !hasNext) pulled * 0.2f else pulled
+                    scope.launch { swipe.snapTo(shown) }
+                }
+            },
+        transitionSpec = {
+            val side = if (isForward) 1 else -1
+            slideInHorizontally(spring(0.85f, Spring.StiffnessLow)) { it * side } + fadeIn() togetherWith
+                slideOutHorizontally(spring(0.85f, Spring.StiffnessLow)) { -it * side } + fadeOut()
+        },
+        contentAlignment = Alignment.Center,
+        contentKey = { it.id },
+        label = "track",
+    ) { MonumentStage(it, size * 0.96f, isPlaying) }
+}
+
+@Composable
+private fun TitleRow(track: Track, state: PlayerState, library: LibraryViewModel) {
+    val favorites by library.favorites.collectAsStateWithLifecycle()
+    val isFavorite = favorites.any { it.id == track.id }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Text(track.title.uppercase(), style = Type.title2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Line(track.artistName, Type.label(20.sp), color = Palette.dimmed)
+            if (state.hasFailed) {
+                Text(stringResource(R.string.playback_failed), color = Color(0xFFFF9F0A), style = Type.body(13.sp))
+            }
+        }
+        ActionIcon(
+            if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart_outline,
+            if (isFavorite) R.string.unlike else R.string.like,
+            size = 28.dp,
+            tint = if (isFavorite) Palette.accent else Palette.dimmed,
+        ) { library.toggleFavorite(track) }
     }
 }
 
@@ -235,47 +254,139 @@ private fun Record(artworkUrl: String?, isSpinning: Boolean) {
 private fun SeekBar(player: PlayerViewModel, trackId: String) {
     val progress by rememberProgress(player, trackId)
     var dragged by remember(trackId) { mutableStateOf<Float?>(null) }
-    val label = stringResource(R.string.position)
     val fraction = dragged ?: progress.fraction
+    val description = stringResource(R.string.position)
+    val seek = { target: Float -> player.seekTo((target * progress.durationMs).toLong()) }
+    val currentSeek by rememberUpdatedState(seek)
 
-    Slider(
-        value = fraction,
-        onValueChange = { dragged = it },
-        onValueChangeFinished = {
-            dragged?.let { player.seekTo((it * progress.durationMs).toLong()) }
-            dragged = null
-        },
-        enabled = progress.durationMs > 0,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { contentDescription = label },
-    )
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-        val style = MaterialTheme.typography.bodySmall
-        Text(formatDuration((fraction * progress.durationMs).toLong() / 1000), style = style)
-        Text(formatDuration(progress.durationMs / 1000), style = style)
+    Column {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .semantics {
+                    contentDescription = description
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    setProgress {
+                        currentSeek(it.coerceIn(0f, 1f))
+                        true
+                    }
+                }
+                .pointerInput(trackId) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        dragged = (down.position.x / size.width).coerceIn(0f, 1f)
+                        horizontalDrag(down.id) {
+                            it.consume()
+                            dragged = (it.position.x / size.width).coerceIn(0f, 1f)
+                        }
+                        dragged?.let(currentSeek)
+                        dragged = null
+                    }
+                },
+        ) { halftoneWave(fraction, isDragging = dragged != null) }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            val style = Type.label(13.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum")
+            val elapsed = (fraction * progress.durationMs).toLong() / 1000
+            Text(formatDuration(elapsed), color = Palette.dimmed, style = style)
+            val left = if (progress.durationMs > 0) "-" + formatDuration(progress.durationMs / 1000 - elapsed) else "--:--"
+            Text(left, color = Palette.dimmed, style = style)
+        }
     }
 }
 
 @Composable
-private fun Controls(state: PlayerState, player: PlayerViewModel) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-        IconButton(onClick = player::toggleShuffle) {
-            Icon(painterResource(R.drawable.ic_shuffle), stringResource(R.string.shuffle), tint = activeTint(state.isShuffled))
+private fun TransportControls(state: PlayerState, player: PlayerViewModel) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        Arrangement.SpaceBetween,
+        Alignment.CenterVertically,
+    ) {
+        ActionIcon(R.drawable.ic_previous, R.string.previous, Modifier.size(64.dp), 44.dp, onClick = player::previous)
+        if (state.isPlaying && state.isLoading) {
+            Box(Modifier.size(76.dp).pressable(onClick = player::togglePlay).background(Palette.fill), Alignment.Center) {
+                CircularProgressIndicator(Modifier.size(36.dp), color = Palette.onFill, strokeWidth = 3.dp)
+            }
+        } else {
+            BigPlayButton(state.isPlaying, 76.dp, onClick = player::togglePlay)
         }
-        IconButton(onClick = player::previous, modifier = Modifier.size(56.dp)) {
-            Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.previous), Modifier.size(36.dp))
+        ActionIcon(R.drawable.ic_next, R.string.next, Modifier.size(64.dp), 44.dp, enabled = state.hasNext, onClick = player::next)
+    }
+}
+
+@Composable
+private fun SecondaryControls(state: PlayerState, player: PlayerViewModel, onQueue: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Toggle(R.drawable.ic_shuffle, R.string.shuffle, state.isShuffled, player::toggleShuffle)
+        Toggle(R.drawable.ic_queue, R.string.queue, isOn = false, onClick = onQueue)
+        Toggle(
+            if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+            R.string.repeat,
+            state.repeatMode != Player.REPEAT_MODE_OFF,
+            player::cycleRepeat,
+        )
+    }
+}
+
+@Composable
+private fun Toggle(icon: Int, label: Int, isOn: Boolean, onClick: () -> Unit) {
+    ActionIcon(
+        icon,
+        label,
+        Modifier.background(if (isOn) Color.White.copy(alpha = 0.14f) else Color.Transparent),
+        tint = if (isOn) Palette.accent else Palette.dimmed,
+        onClick = onClick,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSheet(
+    track: Track,
+    state: PlayerState,
+    player: PlayerViewModel,
+    library: LibraryViewModel,
+    onClose: () -> Unit,
+) {
+    ModalBottomSheet(onClose, containerColor = Palette.background, contentColor = Palette.text, dragHandle = null) {
+        Box {
+            MarbleBackdrop(Modifier.matchParentSize())
+            Queue(track, state, player, library)
         }
-        FilledIconButton(onClick = player::togglePlay, modifier = Modifier.size(72.dp)) {
-            PlayIcon(state, Modifier.size(40.dp))
+    }
+}
+
+@Composable
+fun Queue(track: Track, state: PlayerState, player: PlayerViewModel, library: LibraryViewModel) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Box(Modifier.fillMaxWidth().padding(top = 6.dp), Alignment.Center) {
+                Spacer(Modifier.size(36.dp, 5.dp).clip(CircleShape).background(Palette.dimmed))
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) {
+                Line(stringResource(R.string.queue), Type.heading(18.7.sp))
+            }
+            SectionHeader(stringResource(R.string.now_playing), Modifier.padding(vertical = 8.dp))
+            TrackRow(track, isCurrent = true, onClick = {}, isPlaying = state.isPlaying) {
+                TrackMenu(track, player, library)
+            }
+            SectionHeader(stringResource(R.string.up_next), Modifier.padding(top = 20.dp, bottom = 8.dp))
+            if (state.upcoming.isEmpty()) {
+                Text(
+                    stringResource(R.string.queue_empty),
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(14.dp),
+                    Palette.textSecondary,
+                    style = Type.body(15.sp),
+                )
+            }
         }
-        IconButton(onClick = player::next, enabled = state.hasNext, modifier = Modifier.size(56.dp)) {
-            Icon(painterResource(R.drawable.ic_next), stringResource(R.string.next), Modifier.size(36.dp))
-        }
-        IconButton(onClick = player::cycleRepeat) {
-            val icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat
-            Icon(
-                painterResource(icon), stringResource(R.string.repeat),
-                tint = activeTint(state.repeatMode != Player.REPEAT_MODE_OFF),
-            )
+        items(state.upcoming) { entry ->
+            TrackRow(entry.track, isCurrent = false, onClick = { player.jumpTo(entry.index) }) {
+                ActionIcon(R.drawable.ic_close, R.string.remove, size = 20.dp, tint = Palette.textSecondary) {
+                    player.remove(entry.index)
+                }
+            }
         }
     }
 }

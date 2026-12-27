@@ -1,7 +1,9 @@
 package org.francestudent.melo
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,92 +12,164 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import org.francestudent.melo.playback.PlayerState
 import org.francestudent.melo.playback.PlayerViewModel
 import org.francestudent.melo.ui.FullPlayer
+import org.francestudent.melo.ui.HomeScreen
 import org.francestudent.melo.ui.LibraryScreen
 import org.francestudent.melo.ui.LibraryViewModel
+import org.francestudent.melo.ui.LocalBarSpace
+import org.francestudent.melo.ui.MarbleBackdrop
 import org.francestudent.melo.ui.MeloTheme
 import org.francestudent.melo.ui.MiniPlayer
+import org.francestudent.melo.ui.Palette
 import org.francestudent.melo.ui.SearchScreen
 import org.francestudent.melo.ui.SearchViewModel
+import org.francestudent.melo.ui.Type
+import org.francestudent.melo.ui.glass
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // The theme is always dark: light icons in the system bars.
+        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         setContent { MeloTheme { MeloApp() } }
     }
 }
 
-private enum class Tab(@DrawableRes val icon: Int, @StringRes val label: Int) {
-    Search(R.drawable.ic_search, R.string.search),
+enum class Tab(@DrawableRes val icon: Int, @StringRes val label: Int) {
+    Home(R.drawable.ic_home, R.string.home),
     Library(R.drawable.ic_library, R.string.library),
+    Search(R.drawable.ic_search, R.string.search),
 }
 
 @Composable
-private fun MeloApp(
-    player: PlayerViewModel = viewModel(),
-    search: SearchViewModel = viewModel(),
-    library: LibraryViewModel = viewModel(),
-) {
+private fun MeloApp(player: PlayerViewModel = viewModel()) {
     val state by player.state.collectAsStateWithLifecycle()
-    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
     var isPlayerOpen by rememberSaveable { mutableStateOf(false) }
     val showsPlayer = isPlayerOpen && state.track != null
-    val tabStates = rememberSaveableStateHolder()
+    val library: LibraryViewModel = viewModel()
 
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Box {
-            Column(Modifier.safeDrawingPadding()) {
-                Box(Modifier.weight(1f)) {
-                    tabStates.SaveableStateProvider(tab.name) {
-                        when (tab) {
-                            Tab.Search -> SearchScreen(search, player, library, state.track?.id)
-                            Tab.Library -> LibraryScreen(library, player, state.track?.id)
-                        }
-                    }
-                }
-                MiniPlayer(state, player, onOpen = { isPlayerOpen = true })
-                NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
-                    for (item in Tab.entries) {
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = { Icon(painterResource(item.icon), null) },
-                            label = { Text(stringResource(item.label)) },
-                        )
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = showsPlayer,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-            ) {
-                FullPlayer(state, player, library, onClose = { isPlayerOpen = false })
-            }
-        }
+    MainScreen(state, player, library, viewModel(), onOpenPlayer = { isPlayerOpen = true })
+    AnimatedVisibility(showsPlayer, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+        FullPlayer(state, player, library, onClose = { isPlayerOpen = false })
     }
     BackHandler(enabled = showsPlayer) { isPlayerOpen = false }
+}
+
+/** The three tabs, with the mini player and the tab bar floating above them. */
+@Composable
+fun MainScreen(
+    state: PlayerState,
+    player: PlayerViewModel,
+    library: LibraryViewModel,
+    search: SearchViewModel,
+    initialTab: Tab = Tab.Home,
+    onOpenPlayer: () -> Unit,
+) {
+    var tab by rememberSaveable { mutableStateOf(initialTab) }
+    val tabStates = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize()) {
+        MarbleBackdrop()
+        CompositionLocalProvider(LocalBarSpace provides if (state.track != null) 140.dp else 80.dp) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                tabStates.SaveableStateProvider(tab.name) {
+                    when (tab) {
+                        Tab.Home -> HomeScreen(
+                            library,
+                            player,
+                            state,
+                            onSearch = {
+                                if (it.isNotEmpty()) search.setQuery(it)
+                                tab = Tab.Search
+                            },
+                            onLibrary = { tab = Tab.Library },
+                        )
+                        Tab.Library -> LibraryScreen(library, player, state)
+                        Tab.Search -> SearchScreen(search, player, library, state)
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            Arrangement.spacedBy(8.dp),
+        ) {
+            MiniPlayer(state, player, onOpenPlayer)
+            TabBar(tab) { tab = it }
+        }
+    }
+}
+
+/** Floating bar, with the search apart like on iOS 26. */
+@Composable
+private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Row(Modifier.glass().padding(4.dp)) {
+            for (tab in listOf(Tab.Home, Tab.Library)) {
+                val isSelected = tab == selected
+                val color = if (isSelected) Palette.accent else Palette.text
+                Column(
+                    Modifier
+                        .clip(CircleShape)
+                        .selectable(isSelected, role = Role.Tab) { onSelect(tab) }
+                        .background(if (isSelected) Palette.elevated else androidx.compose.ui.graphics.Color.Transparent)
+                        .height(54.dp)
+                        .padding(horizontal = 22.dp),
+                    Arrangement.Center,
+                    Alignment.CenterHorizontally,
+                ) {
+                    Icon(painterResource(tab.icon), null, Modifier.size(26.dp), color)
+                    Text(stringResource(tab.label), color = color, style = Type.body(10.sp, FontWeight.SemiBold))
+                }
+            }
+        }
+        val isSelected = selected == Tab.Search
+        Box(
+            Modifier.size(62.dp).glass().selectable(isSelected, role = Role.Tab) { onSelect(Tab.Search) },
+            Alignment.Center,
+        ) {
+            Icon(
+                painterResource(Tab.Search.icon),
+                stringResource(Tab.Search.label),
+                Modifier.size(28.dp),
+                if (isSelected) Palette.accent else Palette.text,
+            )
+        }
+    }
 }

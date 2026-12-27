@@ -1,80 +1,107 @@
 package org.francestudent.melo.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import org.francestudent.melo.R
 
-// "Vinyle" theme: same colors as `AppSkin.vinyl` on iOS.
-private val Amber = Color(0xFFE9A23B)
-private val OnAmber = Color(0xFF2A1703)
+/** Dark colors of `AppSkin.hardtekk` on iOS, where this theme is always dark. */
+object Palette {
+    val background = Color(0xFF0A0A0A)
+    val surface = Color(0xFF161616)
+    val elevated = Color(0xFF292929)
+    val field = Color(0xFF1E1E1E)
+    val solid = Color(0xFF1B1B1B)
+    val text = Color.White
+    val textSecondary = Color(0xFFADADAD)
+    val accent = Color(0xFFFF4545)
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF9A430D),
-    onPrimary = Color(0xFFFFF9EE),
-    primaryContainer = Amber,
-    onPrimaryContainer = OnAmber,
-    secondaryContainer = Amber,
-    onSecondaryContainer = OnAmber,
-    background = Color(0xFFF5EBDA),
-    onBackground = Color(0xFF241710),
-    surface = Color(0xFFF5EBDA),
-    onSurface = Color(0xFF241710),
-    onSurfaceVariant = Color(0xFF6B5443),
-    surfaceVariant = Color(0xFFE8D9C0),
-    surfaceContainer = Color(0xFFFFF9EE),
-    surfaceContainerHigh = Color(0xFFEFE3CF),
-    surfaceContainerHighest = Color(0xFFE8D9C0),
-    error = Color(0xFFA83E1C),
-    outline = Color(0xFF8A6A4E),
-    outlineVariant = Color(0x598A6A4E),
-)
+    /** Filled buttons, always used with [onFill]. */
+    val fill = Color(0xFFD91C26)
+    val onFill = Color.White
+    val second = Color(0xFFC9C9C9)
+    val outline = Color.White.copy(alpha = 0.2f)
 
-private val DarkColors = darkColorScheme(
-    primary = Amber,
-    onPrimary = OnAmber,
-    primaryContainer = Amber,
-    onPrimaryContainer = OnAmber,
-    secondaryContainer = Amber,
-    onSecondaryContainer = OnAmber,
-    background = Color(0xFF1A120D),
-    onBackground = Color(0xFFF7EDE0),
-    surface = Color(0xFF1A120D),
-    onSurface = Color(0xFFF7EDE0),
-    onSurfaceVariant = Color(0xFFC2AC96),
-    surfaceVariant = Color(0xFF3A2A1F),
-    surfaceContainer = Color(0xFF281C14),
-    surfaceContainerHigh = Color(0xFF2F2219),
-    surfaceContainerHighest = Color(0xFF3A2A1F),
-    error = Color(0xFFE07B57),
-    outline = Color(0xFFC79B6B),
-    outlineVariant = Color(0x59C79B6B),
-)
+    /** Behind the row being played. */
+    val wash = fill.copy(alpha = 0.18f)
 
-private fun TextStyle.serif() = copy(fontFamily = FontFamily.Serif)
+    /** Unselected icons of the player, like `.secondary` on iOS. */
+    val dimmed = Color(0x99EBEBF5)
 
-private val SerifTypography = Typography().run {
-    copy(
-        headlineMedium = headlineMedium.serif(),
-        headlineSmall = headlineSmall.serif(),
-        titleLarge = titleLarge.serif(),
-        titleMedium = titleMedium.serif(),
-        bodyLarge = bodyLarge.serif(),
-        bodyMedium = bodyMedium.serif(),
-        labelLarge = labelLarge.serif(),
+    val categories = listOf(
+        Color(0xFFFF9664), Color(0xFFD2E86A), Color(0xFF8FE0B0), Color(0xFFFF8095), Color(0xFFCDA8F0),
     )
 }
 
+/** Roboto Flex, as narrow as the widths of San Francisco used on iOS. */
+private val Compressed = FontFamily(Font(R.font.hardtekk_heading, FontWeight.Black))
+private val Condensed = FontFamily(
+    Font(R.font.hardtekk_regular, FontWeight.Normal),
+    Font(R.font.hardtekk_semibold, FontWeight.SemiBold),
+    Font(R.font.hardtekk_bold, FontWeight.Bold),
+)
+
+/** Text styles of iOS, with the same sizes. */
+object Type {
+    val largeTitle = heading(34.sp)
+    val title = heading(28.sp)
+    val title2 = heading(22.sp)
+    val title3 = heading(20.sp)
+
+    fun heading(size: TextUnit) = TextStyle(fontFamily = Compressed, fontWeight = FontWeight.Black, fontSize = size)
+
+    fun label(size: TextUnit, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontFamily = Condensed, fontWeight = weight, fontSize = size)
+
+    fun body(size: TextUnit = 17.sp, weight: FontWeight = FontWeight.Normal) =
+        TextStyle(fontWeight = weight, fontSize = size)
+
+    val caption = label(12.sp)
+    val caption2 = label(11.sp)
+}
+
+private val Colors = darkColorScheme(
+    primary = Palette.accent,
+    onPrimary = Palette.onFill,
+    primaryContainer = Palette.fill,
+    onPrimaryContainer = Palette.onFill,
+    secondaryContainer = Palette.elevated,
+    onSecondaryContainer = Palette.text,
+    background = Palette.background,
+    onBackground = Palette.text,
+    surface = Palette.background,
+    onSurface = Palette.text,
+    surfaceVariant = Palette.elevated,
+    onSurfaceVariant = Palette.textSecondary,
+    surfaceContainerLowest = Palette.background,
+    surfaceContainerLow = Palette.surface,
+    surfaceContainer = Palette.solid,
+    surfaceContainerHigh = Palette.field,
+    surfaceContainerHighest = Palette.elevated,
+    outline = Palette.outline,
+    outlineVariant = Palette.outline,
+    error = Palette.accent,
+    onError = Palette.onFill,
+)
+
 @Composable
 fun MeloTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
-        typography = SerifTypography,
-        content = content,
-    )
+    MaterialTheme(colorScheme = Colors, typography = Typography()) {
+        CompositionLocalProvider(
+            LocalContentColor provides Palette.text,
+            LocalTextStyle provides Type.body(),
+            content = content,
+        )
+    }
 }

@@ -50,7 +50,15 @@ data class Download(
     val progress: Float = 0f,
 )
 
-data class PlaylistSummary(val id: Long, val name: String, val trackCount: Int, val artworkUrl: String?)
+data class PlaylistSummary(
+    val id: Long,
+    val name: String,
+    val trackCount: Int,
+    /** First four different covers, one per line. */
+    val artworks: String?,
+) {
+    val artworkUrls: List<String> get() = artworks?.lines().orEmpty()
+}
 
 data class PlaylistItem(val entryId: Long, @Embedded val track: Track)
 
@@ -87,8 +95,11 @@ interface LibraryDao {
         """
         SELECT id, name,
      (SELECT COUNT(*) FROM playlist_entries WHERE playlistId = playlists.id) AS trackCount,
-     (SELECT artworkUrl FROM playlist_entries JOIN tracks ON tracks.id = trackId
-  WHERE playlistId = playlists.id ORDER BY position LIMIT 1) AS artworkUrl
+     (SELECT GROUP_CONCAT(artworkUrl, char(10)) FROM (
+      SELECT artworkUrl FROM playlist_entries JOIN tracks ON tracks.id = trackId
+      WHERE playlistId = playlists.id AND artworkUrl IS NOT NULL
+      GROUP BY artworkUrl ORDER BY MIN(position) LIMIT 4
+         )) AS artworks
  FROM playlists ORDER BY updatedAt DESC, id DESC
  """,
     )

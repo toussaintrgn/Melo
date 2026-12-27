@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Melo</string>
-    <string name="search_hint">Song, artist…</string>
-    <string name="search_welcome">Search for a song to start listening.</string>
+    <string name="search_hint">What do you want to listen to?</string>
     <string name="search_empty">No results.</string>
     <string name="search_failed">Search failed. Check your connection.</string>
     <string name="playback_failed">This song can\'t be played.</string>
@@ -29,7 +28,6 @@
     <string name="downloads">Downloads</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">New playlist</string>
-    <string name="import_playlist">Import a playlist</string>
     <string name="playlist_name">Playlist name</string>
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
@@ -38,8 +36,8 @@
     <string name="delete">Delete</string>
     <string name="delete_playlist">Delete this playlist?</string>
     <string name="clear_history">Clear all history?</string>
-    <string name="like">Like</string>
-    <string name="unlike">Unlike</string>
+    <string name="like">Add to liked songs</string>
+    <string name="unlike">Remove from liked songs</string>
     <string name="add_to_playlist">Add to a playlist</string>
     <string name="download">Download</string>
     <string name="download_all">Download all</string>
@@ -49,14 +47,11 @@
     <string name="space_used">Space used: %1$s</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="empty_list">Nothing here yet.</string>
     <string name="import_help">Paste a YouTube, Spotify, Deezer, Apple Music or SoundCloud link, a CSV, or a list with one song per line.</string>
-    <string name="import_hint">Link or list of songs</string>
     <string name="import_action">Import</string>
     <string name="import_reading">Reading the playlist…</string>
     <string name="import_matching">Finding songs: %1$d of %2$d</string>
     <string name="import_found">%1$d of %2$d songs found</string>
-    <string name="import_unsure">Check this one</string>
     <string name="import_missing">Not found</string>
     <string name="import_not_found">Playlist not found. Check that it is public.</string>
     <string name="import_failed">Import failed. Check your connection and try again.</string>
@@ -66,4 +61,62 @@
         <item quantity="other">%d songs</item>
     </plurals>
     <string name="search">Search</string>
+    <string name="loading">Loading</string>
+    <string name="downloaded">Downloaded</string>
+    <string name="now_playing">Now playing</string>
+    <string name="up_next">Up next</string>
+    <string name="queue_empty">Nothing else in the queue. Add songs with “Play next” or “Add to queue”.</string>
+    <string name="browse">Browse all</string>
+    <string name="genre_hits">Current hits</string>
+    <string name="genre_rap">French rap</string>
+    <string name="genre_pop">Pop</string>
+    <string name="genre_lofi">Lo-fi</string>
+    <string name="genre_electro">Electro</string>
+    <string name="genre_rock">Rock</string>
+    <string name="genre_rnb">R&amp;B</string>
+    <string name="genre_afro">Afro</string>
+    <string name="genre_jazz">Jazz</string>
+    <string name="genre_chill">Chill</string>
+    <string name="genre_sport">Workout</string>
+    <string name="genre_2000s">2000s</string>
+    <string name="new_short">New</string>
+    <string name="no_playlist">No playlists yet. Create one or import it from YouTube, Spotify, Deezer, Apple Music or SoundCloud.</string>
+    <string name="playlist_detail">Playlist · %1$s</string>
+    <string name="no_favorite">No liked songs</string>
+    <string name="no_favorite_help">Tap the heart in the player to find your songs here.</string>
+    <string name="empty_playlist">This playlist is empty. Add songs from the search with the “…” menu.</string>
+    <string name="length_hours">%1$d h %2$d min</string>
+    <string name="length_minutes">%1$d min</string>
+    <string name="no_history">No history</string>
+    <string name="no_history_help">Songs played for more than a few seconds will appear here.</string>
+    <string name="no_download">Downloaded songs will appear here.</string>
+    <string name="your_artists">Your artists</string>
+    <string name="artist">Artist</string>
+    <string name="your_top">Your essentials</string>
+    <string name="your_playlists">Your playlists</string>
+    <string name="see_all">See all</string>
+    <string name="good_morning">Good morning</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_evening">Good evening</string>
+    <string name="welcome">Welcome to Melo</string>
+    <string name="welcome_help">Search for a song or import a Spotify, Deezer or YouTube playlist. Your home page will then be built from what you listen to.</string>
+    <string name="current">Playing</string>
+    <string name="resume">Resume</string>
+    <string name="recently_played">Recently played</string>
+    <string name="import_source">Source</string>
+    <string name="home">Home</string>
+    <string name="share_track">Share</string>
+    <string name="sleep_timer">Sleep timer</string>
+    <string name="minutes">%d min</string>
+    <string name="end_of_track">End of track</string>
+    <string name="other_duration">Other duration (minutes)</string>
+    <string name="time_left">%s left</string>
+    <string name="start">Start</string>
+    <string name="turn_off">Turn off</string>
+    <string name="playback_speed">Playback speed</string>
+    <string name="normal_speed">Normal speed</string>
+    <plurals name="play_count">
+        <item quantity="one">%d play</item>
+        <item quantity="other">%d plays</item>
+    </plurals>
 </resources>

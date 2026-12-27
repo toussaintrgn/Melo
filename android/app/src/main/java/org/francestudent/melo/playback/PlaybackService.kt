@@ -2,12 +2,15 @@ package org.francestudent.melo.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -20,9 +23,13 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.francestudent.melo.MainActivity
 import org.francestudent.melo.data.StreamUnavailableException
 import org.francestudent.melo.graph
@@ -61,6 +68,18 @@ class PlaybackService : MediaSessionService() {
         player.setShuffleOrder(MeloShuffleOrder(emptyList()) { player.currentMediaItemIndex })
         player.addListener(PlayerEvents(player))
 
+        val preferences = getSharedPreferences("playback", MODE_PRIVATE)
+        player.setPlaybackSpeed(preferences.getFloat(KEY_SPEED, 1f))
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) =
+                preferences.edit { putFloat(KEY_SPEED, playbackParameters.speed) }
+        })
+        scope.launch {
+            restoreQueue(player)
+            keepQueueSaved(player)
+        }
+        scope.launch { applySleepTimer(player) }
+
         val openApp = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -72,8 +91,72 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
+    /** Puts the last queue back, paused. Nothing is loaded until the user presses play. */
+    private suspend fun restoreQueue(player: ExoPlayer) {
+        val saved = withContext(Dispatchers.IO) { graph.queueStore.read() } ?: return
+        // The user may already have started something else.
+        if (player.mediaItemCount > 0) return
+        player.setMediaItems(saved.tracks.map { it.toMediaItem().withStreamUri() }, saved.index, saved.positionMs)
+        player.repeatMode = saved.repeatMode
+        player.shuffleModeEnabled = saved.isShuffled
+    }
+
+    private suspend fun keepQueueSaved(player: ExoPlayer) {
+        player.addListener(object : Player.Listener {
+            override fun onEvents(eventPlayer: Player, events: Player.Events) {
+                val isWorthSaving = events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                    Player.EVENT_POSITION_DISCONTINUITY,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+                if (isWorthSaving) saveQueue(player)
+            }
+        })
+        while (true) {
+            // The app can be killed without warning while it plays.
+            if (player.isPlaying) saveQueue(player)
+            delay(SAVE_INTERVAL_MS)
+        }
+    }
+
+    private fun saveQueue(player: ExoPlayer) {
+        val queue = snapshot(player) ?: return
+        scope.launch(saving) { graph.queueStore.write(queue) }
+    }
+
+    private fun snapshot(player: ExoPlayer): SavedQueue? {
+        if (player.mediaItemCount == 0) return null
+        return SavedQueue(
+            tracks = List(player.mediaItemCount) { player.getMediaItemAt(it).toTrack() },
+            index = player.currentMediaItemIndex,
+            positionMs = if (player.playbackState == Player.STATE_ENDED) 0 else player.currentPosition,
+            isShuffled = player.shuffleModeEnabled,
+            repeatMode = player.repeatMode,
+        )
+    }
+
+    private suspend fun applySleepTimer(player: ExoPlayer): Unit = graph.sleepTimer.collectLatest { timer ->
+        player.volume = 1f
+        player.pauseAtEndOfMediaItems = timer != null && timer.minutes == null
+        if (timer?.minutes == null) return@collectLatest
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val left = timer.remainingMs(now) ?: break
+            if (left == 0L) break
+            player.volume = timer.fadeFactor(now)
+            delay(if (left > SleepTimer.FADE_MS) left - SleepTimer.FADE_MS else FADE_STEP_MS)
+        }
+        player.pause()
+        graph.sleepTimer.value = null
+    }
+
     override fun onDestroy() {
+        graph.sleepTimer.value = null
         session?.run {
+            (player as? ExoPlayer)?.let(::snapshot)?.let(graph.queueStore::write)
             player.release()
             release()
         }
@@ -114,6 +197,19 @@ class PlaybackService : MediaSessionService() {
             failuresInARow = 0
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) endOfTrackReached()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED) endOfTrackReached()
+        }
+
+        private fun endOfTrackReached() {
+            val timer = graph.sleepTimer.value ?: return
+            if (timer.minutes == null) graph.sleepTimer.value = null
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             val trackId = player.currentMediaItem?.mediaId ?: return
             resolver.invalidate(trackId)
@@ -145,6 +241,12 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val MAX_SKIPS = 3
+        const val KEY_SPEED = "speed"
+        const val SAVE_INTERVAL_MS = 10_000L
+        const val FADE_STEP_MS = 250L
+
+        /** One write at a time, in order. */
+        val saving = Dispatchers.IO.limitedParallelism(1)
 
         fun Throwable.isStreamUnavailable() =
             generateSequence(this) { it.cause }.any { it is StreamUnavailableException }
