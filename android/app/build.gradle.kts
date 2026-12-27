@@ -88,3 +88,8 @@ dependencies {
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core:1.7.0")
 }
+
+// Tells which test was running when the continuous integration stops answering.
+tasks.withType<Test>().configureEach {
+    testLogging { events("started", "failed") }
+}
