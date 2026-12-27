@@ -42,17 +42,17 @@ jobs:
       # LiveTest est ignoré ici : il interroge YouTube, Spotify et Deezer.
       - name: Tests, lint et compilation
         timeout-minutes: 12
- run: |
+        run: |
           # Des tests figés ne laissent aucune trace : on note ce que fait la JVM, puis on l'arrête.
-   (
-     sleep 360
-     for pid in $(pgrep -f "Gradle Test Executor"); do
-       echo "::warning::Tests figés, état de la JVM $pid"
-       timeout 30 jstack "$pid" || timeout 30 jstack -F "$pid" || true
-       kill -9 "$pid"
-     done
-   ) &
-   ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug
+          (
+            sleep 360
+            for pid in $(pgrep -f "Gradle Test Executor"); do
+              echo "::warning::Tests figés, état de la JVM $pid"
+              timeout 30 jstack "$pid" || timeout 30 jstack -F "$pid" || true
+              kill -9 "$pid"
+            done
+          ) &
+          ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug
 
       - name: APK
         uses: actions/upload-artifact@v7
