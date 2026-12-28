@@ -5,7 +5,7 @@ plugins {
 }
 
 // The release workflow compares it with the android-v* tag.
-val appVersion = "0.3.0"
+val appVersion = "0.4.0"
 
 android {
     namespace = "org.francestudent.melo"
