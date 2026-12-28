@@ -62,7 +62,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Melo.apk" \
-            --verify-tag --latest=false \
-            --title "Melo Android ${GITHUB_REF_NAME#android-v}" \
-            --notes "APK pour Android 8.0 ou plus récent : télécharge \`Melo.apk\` et ouvre-le sur le téléphone. Android demandera d'autoriser l'installation depuis le navigateur."
+          # Release déjà créée depuis le site (tag posé sans ordinateur) : on y ajoute l'APK.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/Melo.apk" --clobber
+            gh release edit "$GITHUB_REF_NAME" --prerelease=false --latest=false
+          else
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Melo.apk" \
+              --verify-tag --latest=false \
+              --title "Melo Android ${GITHUB_REF_NAME#android-v}" \
+              --notes "APK pour Android 8.0 ou plus récent : télécharge \`Melo.apk\` et ouvre-le sur le téléphone. Android demandera d'autoriser l'installation depuis le navigateur."
+          fi
