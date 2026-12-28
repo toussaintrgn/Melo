@@ -139,7 +139,7 @@ private fun StepTitle(@StringRes title: Int, @StringRes help: Int) {
 @Composable
 private fun Notice() {
     MonumentEmblem(148.dp)
-    Text(stringResource(R.string.welcome).uppercase(), style = Type.title, textAlign = TextAlign.Center)
+    Text(themedHeading(stringResource(R.string.welcome)), style = Type.title, textAlign = TextAlign.Center)
     Text(
         stringResource(R.string.onboarding_tagline),
         color = Palette.textSecondary,

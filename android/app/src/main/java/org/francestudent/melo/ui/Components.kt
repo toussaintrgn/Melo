@@ -256,6 +256,9 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: Pair<Int
     }
 }
 
+/** Title in capitals only for the themes that write their headings that way. */
+fun themedHeading(title: String): String = if (Appearance.look.uppercasesHeadings) title.uppercase() else title
+
 /** Title of a tab, like the large titles of iOS. */
 @Composable
 fun LargeTitle(title: String, modifier: Modifier = Modifier) {

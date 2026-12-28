@@ -141,7 +141,7 @@ fun HomeScreen(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBarSpace.current + 24.dp),
             Arrangement.spacedBy(28.dp),
         ) {
-            Text(stringResource(greeting()).uppercase(), Modifier.padding(start = 16.dp, top = 12.dp), style = Type.largeTitle)
+            Text(themedHeading(stringResource(greeting())), Modifier.padding(start = 16.dp, top = 12.dp), style = Type.largeTitle)
             Welcome(onSearch = { onSearch("") }, onImport = { page = IMPORT })
         }
         return
@@ -154,7 +154,7 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             item(key = "greeting") {
-                Text(stringResource(greeting()).uppercase(), Modifier.padding(start = 16.dp, top = 12.dp), style = Type.largeTitle)
+                Text(themedHeading(stringResource(greeting())), Modifier.padding(start = 16.dp, top = 12.dp), style = Type.largeTitle)
             }
             item(key = "resume") {
                 content.recent.firstOrNull()?.let { ResumeCard(it, content.recent, player, playing) }
@@ -400,7 +400,7 @@ private fun Welcome(onSearch: () -> Unit, onImport: () -> Unit) {
         Arrangement.spacedBy(12.dp),
     ) {
         MonumentEmblem(96.dp)
-        Text(stringResource(R.string.welcome).uppercase(), style = Type.title2)
+        Text(themedHeading(stringResource(R.string.welcome)), style = Type.title2)
         Text(stringResource(R.string.welcome_help), color = Palette.textSecondary, style = Type.body(15.sp))
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp)) {
             MeloButton(R.string.search, icon = R.drawable.ic_search, onClick = onSearch)

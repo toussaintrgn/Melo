@@ -500,24 +500,6 @@ fun AppearancePreview() {
     }
 }
 
-/** Small emblem of a theme: its giant word on the theme panel. */
-@Composable
-fun ThemeEmblem(look: ThemeLook, size: Dp, label: String) {
-    val shape = look.panel.shape()
-    Box(
-        Modifier.size(size).clip(shape).background(look.colors.elevated).border(look.outlineWidth.dp, look.colors.outline, shape),
-        Alignment.Center,
-    ) {
-        Text(
-            label.take(4).uppercase(),
-            color = look.colors.accent,
-            style = headingStyleFor(look, (size.value * 0.30f).sp),
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
-        )
-    }
-}
-
 /** Card of a theme: drawn with its own colors, shapes and typeface. */
 @Composable
 fun ThemeCard(
@@ -526,7 +508,6 @@ fun ThemeCard(
     tagline: String,
     isSelected: Boolean,
     onClick: () -> Unit,
-    emblemLabel: String = title,
     onLongClick: (() -> Unit)? = null,
 ) {
     val colors = look.colors
@@ -542,7 +523,7 @@ fun ThemeCard(
         Arrangement.spacedBy(8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.Top) {
-            ThemeEmblem(look, 48.dp, emblemLabel)
+            ThemeEmblem(look, 64.dp)
             if (isSelected) {
                 Icon(painterResource(R.drawable.ic_check), null, Modifier.size(20.dp), colors.accent)
             }
@@ -578,7 +559,6 @@ fun SkinPickerGrid(modifier: Modifier = Modifier) {
         val title: String,
         val tagline: String,
         val selected: Boolean,
-        val emblem: String,
         val onClick: () -> Unit,
     )
     val cards = buildList {
@@ -590,7 +570,6 @@ fun SkinPickerGrid(modifier: Modifier = Modifier) {
                     title = title,
                     tagline = stringResource(skin.taglineRes()),
                     selected = active == null && Appearance.skin == skin,
-                    emblem = title,
                     onClick = { Appearance.apply(skin) },
                 ),
             )
@@ -604,7 +583,6 @@ fun SkinPickerGrid(modifier: Modifier = Modifier) {
                     title = title,
                     tagline = stringResource(art.taglineRes()),
                     selected = active?.id == theme.id,
-                    emblem = art.word,
                     onClick = { Appearance.apply(theme) },
                 ),
             )
@@ -622,7 +600,6 @@ fun SkinPickerGrid(modifier: Modifier = Modifier) {
                             tagline = entry.tagline,
                             isSelected = entry.selected,
                             onClick = entry.onClick,
-                            emblemLabel = entry.emblem,
                         )
                     }
                 }
@@ -1291,7 +1268,7 @@ private fun ThemeRow(
         Arrangement.spacedBy(10.dp),
         Alignment.CenterVertically,
     ) {
-        ThemeEmblem(look, 44.dp, title)
+        ThemeEmblem(look, 44.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Line(title, Type.body(weight = FontWeight.SemiBold), color = if (isActive) Palette.accent else Palette.text)
             if (tagline != null) Line(tagline, Type.caption, color = Palette.textSecondary)
@@ -1817,7 +1794,7 @@ private fun GalleryRow(item: ThemeGallery.Item, onApply: () -> Unit) {
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        ThemeEmblem(look, 48.dp, theme.name)
+        ThemeEmblem(look, 48.dp)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
             Line(theme.name, Type.body(weight = FontWeight.SemiBold), color = if (isActive) Palette.accent else Palette.text)
             Line(stringResource(R.string.theme_gallery_by, item.author), Type.caption, color = Palette.textSecondary)

@@ -137,7 +137,7 @@ fun RadioScreen(player: PlayerViewModel, directory: RadioDirectory = remember { 
         contentPadding = PaddingValues(bottom = LocalBarSpace.current + 16.dp),
     ) {
         item(key = "header") {
-            LargeTitle(stringResource(R.string.live).uppercase())
+            LargeTitle(stringResource(R.string.live))
             RadioSearchField(query, { query = it.take(60) })
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp),

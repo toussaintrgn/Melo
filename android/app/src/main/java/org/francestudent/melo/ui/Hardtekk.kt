@@ -276,22 +276,20 @@ fun MonumentCover(title: String, urls: List<String>, size: Dp = 230.dp) {
     }
 }
 
-/** Marble column in front of giant letters; the emblem of the other themes is their giant word. */
+/** Emblem of the current theme: the marble column of Hardtekk, or the picture of the others. */
 @Composable
 fun MonumentEmblem(size: Dp, modifier: Modifier = Modifier) {
     val look = Appearance.look
-    if (!look.usesMonumentArt) {
-        Box(
-            modifier.size(size).clip(look.panel.shape()).background(Palette.elevated)
-                .border(look.outlineWidth.dp, Palette.outline, look.panel.shape()),
-            Alignment.Center,
-        ) {
-            GiantWord("MELO", Modifier.fillMaxSize().padding(size * 0.12f), Palette.accent.copy(alpha = 0.9f))
-        }
-        return
+    Box(modifier.size(size)) {
+        if (look.usesMonumentArt) MonumentArt(size) else ThemeEmblem(look, size)
     }
+}
+
+/** Marble column in front of giant letters. */
+@Composable
+internal fun MonumentArt(size: Dp) {
     val marble = Brush.horizontalGradient(listOf(Color(0xFFF2F2F2), Color(0xFF8A8A8A), Color(0xFF2A2A2A)))
-    Box(modifier.size(size).clipToBounds().background(Ink)) {
+    Box(Modifier.size(size).clipToBounds().background(Ink)) {
         GiantWord("HT", Modifier.fillMaxSize().padding(size * 0.08f), Color(0xFF707070))
         Column(
             Modifier.fillMaxSize().padding(top = size * 0.24f),

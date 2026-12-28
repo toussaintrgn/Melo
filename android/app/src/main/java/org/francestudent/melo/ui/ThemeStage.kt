@@ -263,7 +263,7 @@ private fun DrawScope.drawStageDecoration(stage: StageKind, look: ThemeLook, kic
     }
 }
 
-private fun DrawScope.drawSignatureDecoration(stage: StageKind, look: ThemeLook, kick: Float, isBoosted: Boolean) {
+internal fun DrawScope.drawSignatureDecoration(stage: StageKind, look: ThemeLook, kick: Float, isBoosted: Boolean) {
     val w = size.width
     val h = size.height
     val accent = look.colors.accent
