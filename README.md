@@ -4,12 +4,13 @@
 
 # Melo
 
-**The iPhone music player that completely changes its look to match your mood.**
+**The iPhone and Android music player that completely changes its look to match your mood.**
 
 Search and play straight from YouTube and YouTube Music, with 18 full themes, live radio, offline mode, widgets and playlist import.
 
 [![Version](https://img.shields.io/github/v/release/toussaintrgn/Melo?label=version&color=3E8F63)](https://github.com/toussaintrgn/Melo/releases/latest)
 ![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-Swift%205-F05138?logo=swift&logoColor=white)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -180,6 +181,8 @@ In **Settings > Advanced**:
 
 ## Install
 
+### iPhone
+
 You need an iPhone running iOS 17 or later and [SideStore](https://sidestore.io) or AltStore.
 
 1. In SideStore, open **Sources**, then tap **+**.
@@ -192,6 +195,16 @@ You need an iPhone running iOS 17 or later and [SideStore](https://sidestore.io)
 3. Install **Melo** from the source. The app is signed with your own Apple ID.
 
 You can also download `Melo.ipa` from the [latest release](https://github.com/toussaintrgn/Melo/releases/latest).
+
+### Android
+
+Melo is also available on Android 8.0 or later, as a test version.
+
+1. Open the [releases](https://github.com/toussaintrgn/Melo/releases) and pick the newest **Melo Android** one (they are marked as pre-releases).
+2. Download `Melo.apk` and open it on your phone.
+3. If Android asks, allow your browser to install apps.
+
+Connecting to your own server (Navidrome, Jellyfin) is not available on Android yet. See the [Android notes (French)](android/README.md) for details.
 
 ## Development
 
@@ -213,6 +226,7 @@ To run the app on your iPhone, replace `DEVELOPMENT_TEAM` in `project.yml` with 
 | `MeloWidgets/` | widgets and Live Activity |
 | `Shared/` | code shared by the app and the widgets |
 | `MeloTests/` | tests (Swift Testing) |
+| `android/` | the Android app (Kotlin, Jetpack Compose) |
 | `themes/` | theme gallery read by the app |
 | `scripts/` | IPA and icon generation |
 
