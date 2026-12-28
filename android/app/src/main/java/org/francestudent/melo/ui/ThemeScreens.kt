@@ -195,16 +195,16 @@ fun AppIconChoice.titleRes(): Int = when (this) {
     AppIconChoice.Lofi -> R.string.theme_icon_lofi
 }
 
-fun AppIconChoice.iconRes(): Int = when (this) {
-    AppIconChoice.Melon -> R.mipmap.ic_launcher
-    AppIconChoice.Vinyl -> R.mipmap.theme_ic_vinyl
-    AppIconChoice.Poster -> R.mipmap.theme_ic_poster
-    AppIconChoice.Arcade -> R.mipmap.theme_ic_arcade
-    AppIconChoice.Aurora -> R.mipmap.theme_ic_aurora
-    AppIconChoice.Hardtekk -> R.mipmap.theme_ic_hardtekk
-    AppIconChoice.WhiteGirl -> R.mipmap.theme_ic_whitegirl
-    AppIconChoice.Disco -> R.mipmap.theme_ic_disco
-    AppIconChoice.Lofi -> R.mipmap.theme_ic_lofi
+fun AppIconChoice.previewRes(): Int = when (this) {
+    AppIconChoice.Melon -> R.drawable.icon_preview_melon
+    AppIconChoice.Vinyl -> R.drawable.icon_preview_vinyl
+    AppIconChoice.Poster -> R.drawable.icon_preview_poster
+    AppIconChoice.Arcade -> R.drawable.icon_preview_arcade
+    AppIconChoice.Aurora -> R.drawable.icon_preview_aurora
+    AppIconChoice.Hardtekk -> R.drawable.icon_preview_hardtekk
+    AppIconChoice.WhiteGirl -> R.drawable.icon_preview_whitegirl
+    AppIconChoice.Disco -> R.drawable.icon_preview_disco
+    AppIconChoice.Lofi -> R.drawable.icon_preview_lofi
 }
 
 @StringRes
@@ -440,12 +440,12 @@ private fun ThemeSlider(
 }
 
 @Composable
-private fun ThemeSection(title: String) {
+internal fun ThemeSection(title: String) {
     SectionHeader(title, Modifier.padding(top = 20.dp, bottom = 6.dp))
 }
 
 @Composable
-private fun ThemePanel(content: @Composable () -> Unit) {
+internal fun ThemePanel(content: @Composable () -> Unit) {
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -634,12 +634,10 @@ fun SkinPickerGrid(modifier: Modifier = Modifier) {
 
 // MARK: - Themes page
 
-private const val SUB_CUSTOM = "custom"
 private const val SUB_GALLERY = "gallery"
 
 /**
- * Theme, colors, app icon, appearance options and automatic theme.
- * Opened from the settings page; the editor and the other pages live inside.
+ * Custom themes, with the editor and the gallery. Opened from the settings tab.
  */
 @Composable
 fun ThemesPage(onBack: () -> Unit) {
@@ -663,28 +661,30 @@ fun ThemesPage(onBack: () -> Unit) {
         )
         return
     }
-    when (sub) {
-        SUB_CUSTOM -> CustomThemesPage(
-            onBack = { sub = null },
-            onEdit = { editor = it },
-            onGallery = { sub = SUB_GALLERY },
-        )
-        SUB_GALLERY -> GalleryPage(onBack = { sub = SUB_CUSTOM })
-        else -> MainThemesPage(onBack = onBack, onOpenCustom = { sub = SUB_CUSTOM })
+    BackHandler(enabled = sub != null) { sub = null }
+    if (sub == SUB_GALLERY) {
+        GalleryPage(onBack = { sub = null })
+    } else {
+        CustomThemesPage(onBack = onBack, onEdit = { editor = it }, onGallery = { sub = SUB_GALLERY })
     }
 }
 
+/** Name of the signature or custom theme in use, empty with an original theme. */
 @Composable
-private fun MainThemesPage(onBack: () -> Unit, onOpenCustom: () -> Unit) {
+internal fun activeThemeName(): String {
+    Appearance.version
+    val theme = Appearance.customTheme ?: return ""
+    return SignatureThemes.artOf(theme.id)?.let { stringResource(it.titleRes()) } ?: theme.name
+}
+
+/** Interface details and rare actions, like the advanced page of iOS. */
+@Composable
+fun AdvancedPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     var message by remember { mutableStateOf<String?>(null) }
     var asksReset by remember { mutableStateOf(false) }
     Appearance.version
-    val custom = Appearance.customTheme
-    val activeName = custom?.let { theme ->
-        SignatureThemes.artOf(theme.id)?.let { stringResource(it.titleRes()) } ?: theme.name
-    } ?: ""
     MessageDialog(message, onClose = { message = null })
     if (asksReset) {
         AlertDialog(
@@ -701,38 +701,12 @@ private fun MainThemesPage(onBack: () -> Unit, onOpenCustom: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(onBack, stringResource(R.string.theme_title))
+        BackBar(onBack, stringResource(R.string.settings_advanced))
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = LocalBarSpace.current + 20.dp),
         ) {
-            item(key = "title") { LargeTitle(stringResource(R.string.theme_title)) }
-            item(key = "preview") { AppearancePreview() }
-            item(key = "skins") {
-                Box(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) { SkinPickerGrid() }
-            }
-            item(key = "mine") {
-                Box(Modifier.padding(top = 12.dp)) {
-                    CollectionRow(
-                        stringResource(R.string.theme_mine),
-                        activeName,
-                        onOpenCustom,
-                    ) { SymbolArtwork(R.drawable.ic_edit, 52.dp) }
-                }
-            }
-            item(key = "auto") { AutoThemeSection() }
-            item(key = "colors") {
-                ThemeSection(stringResource(R.string.theme_section_colors))
-                ThemePanel {
-                    ModeSelector()
-                    Spacer(Modifier.height(6.dp))
-                    AccentPicker()
-                }
-            }
-            item(key = "icon") {
-                ThemeSection(stringResource(R.string.theme_icon))
-                AppIconSection()
-            }
+            item(key = "title") { LargeTitle(stringResource(R.string.settings_advanced)) }
             item(key = "appearance") {
                 ThemeSection(stringResource(R.string.theme_section_appearance))
                 AppearanceOptions()
@@ -757,7 +731,7 @@ private fun MainThemesPage(onBack: () -> Unit, onOpenCustom: () -> Unit) {
 }
 
 @Composable
-private fun ModeSelector() {
+internal fun ModeSelector() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.theme_mode), color = Palette.text, style = Type.body(15.sp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -769,7 +743,7 @@ private fun ModeSelector() {
 }
 
 @Composable
-private fun AccentPicker() {
+internal fun AccentPicker() {
     val selected = Appearance.accent
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.theme_accent), color = Palette.text, style = Type.body(15.sp))
@@ -816,7 +790,7 @@ private fun AccentPicker() {
 }
 
 @Composable
-private fun AppIconSection() {
+internal fun AppIconSection() {
     val context = LocalContext.current
     var hasFailed by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -838,7 +812,7 @@ private fun AppIconSection() {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Image(
-                        painterResource(choice.iconRes()),
+                        painterResource(choice.previewRes()),
                         stringResource(choice.titleRes()),
                         Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)).border(
                             if (isSelected) 3.dp else 1.dp,
@@ -862,7 +836,7 @@ private fun AppIconSection() {
 }
 
 @Composable
-private fun AutoThemeSection() {
+internal fun AutoThemeSection() {
     var picksDay by remember { mutableStateOf(false) }
     var picksNight by remember { mutableStateOf(false) }
     var picksDayHour by remember { mutableStateOf(false) }

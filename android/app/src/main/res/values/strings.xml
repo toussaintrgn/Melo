@@ -247,6 +247,8 @@
     <string name="clips_note">The YouTube clip replaces the cover in the full player, when there is one. The sound stays the same: the picture may be slightly off. Uses more data and battery.</string>
     <string name="video_clip">Video clip</string>
     <string name="settings">Settings</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_detail">Interface and rare options</string>
     <string name="data">Data</string>
     <string name="create_backup">Create a backup</string>
     <string name="restore_backup">Restore a backup</string>

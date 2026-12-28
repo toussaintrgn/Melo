@@ -246,6 +246,8 @@
     <string name="clips_note">Le clip YouTube remplace la pochette dans le grand lecteur, quand il existe. Le son reste celui du titre : l\'image peut être un peu décalée. Utilise plus de données et de batterie.</string>
     <string name="video_clip">Clip vidéo</string>
     <string name="settings">Réglages</string>
+    <string name="settings_advanced">Avancé</string>
+    <string name="settings_advanced_detail">Interface et options rares</string>
     <string name="data">Données</string>
     <string name="create_backup">Créer une sauvegarde</string>
     <string name="restore_backup">Restaurer une sauvegarde</string>

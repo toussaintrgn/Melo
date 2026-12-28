@@ -80,7 +80,6 @@ const val IMPORT = "import"
 const val SMART = "smart"
 const val LOCAL = "local"
 const val BLIND = "blind"
-const val SETTINGS_PAGE = "settings"
 private const val PLAYLIST = "playlist:"
 
 fun playlistPage(id: Long) = PLAYLIST + id
@@ -119,7 +118,6 @@ fun LibraryPage(
             SMART -> SmartPlaylistsPage(library, player, playing, onBack)
             LOCAL -> LocalFilesPage(library, player, playing, onBack)
             BLIND -> BlindTestPage(library, player, playing, onBack)
-            SETTINGS_PAGE -> SettingsPage(library, onBack, player)
             RECAP -> RecapScreen(onBack, player)
             else -> PlaylistPage(page.removePrefix(PLAYLIST).toLong(), library, player, playing, onBack)
         }
@@ -329,9 +327,6 @@ private fun LibraryHome(
             }
             CollectionRow(stringResource(R.string.local_files), trackCount(localCount()), { onOpen(LOCAL) }) {
                 SymbolArtwork(R.drawable.ic_folder, 52.dp)
-            }
-            CollectionRow(stringResource(R.string.settings), stringResource(R.string.playback_section) + " · " + stringResource(R.string.data), { onOpen(SETTINGS_PAGE) }) {
-                SymbolArtwork(R.drawable.ic_settings, 52.dp, Palette.second)
             }
         }
         item(key = "version") {

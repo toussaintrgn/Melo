@@ -49,6 +49,8 @@ Icône : générée par `python3 scripts/make-icon.py` (Pillow) → `AppIcon.app
 
 Le même script dessine une icône par thème d'origine (`AppIconVinyl`, `AppIconHardtekk`…, à déclarer aussi dans `project.yml`) et les aperçus `IconPreview…` des réglages. `AppIconSection` les propose et, par défaut, l'icône suit le thème quand on en change.
 
+Il écrit aussi les mêmes icônes pour Android : icônes adaptatives `android/app/src/main/res/mipmap-anydpi-v26/theme_ic_*.xml` et `ic_launcher.xml`, calques `mipmap-*/..._fg.png`, couleurs `values/theme_colors.xml`, et aperçus `drawable-nodpi/icon_preview_*.png`.
+
 ## Traductions
 
 | Fichier | Contenu | Écriture dans le code |

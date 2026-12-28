@@ -1,5 +1,6 @@
 package org.francestudent.melo.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -49,9 +52,9 @@ import java.text.DecimalFormat
 import java.io.IOException
 import kotlin.math.roundToInt
 
-/** Playback settings (normalisation, fades, clips) and data (backup, restore, hidden recommendations). */
+/** Settings tab, in the same order as iOS: preview, theme, icon, colors, playback, data, then the rarer pages. */
 @Composable
-fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerViewModel? = null) {
+fun SettingsPage(library: LibraryViewModel, player: PlayerViewModel? = null) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val graph = context.graph
@@ -128,7 +131,9 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
         )
     }
 
+    BackHandler(enabled = page != null) { page = null }
     when (page) {
+        "advanced" -> { AdvancedPage(onBack = { page = null }); return }
         "themes" -> { ThemesPage(onBack = { page = null }); return }
         "recap" -> { RecapScreen(onBack = { page = null }, player = player); return }
         "listenbrainz" -> { ListenBrainzScreen(onBack = { page = null }); return }
@@ -136,21 +141,29 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
     }
 
     Column(Modifier.fillMaxSize()) {
-        BackBar(onBack, stringResource(R.string.settings))
         LazyColumn(contentPadding = PaddingValues(bottom = LocalBarSpace.current + 16.dp)) {
             item(key = "title") { LargeTitle(stringResource(R.string.settings)) }
-            item(key = "appearance") {
-                SectionHeader(stringResource(R.string.theme_section_appearance), Modifier.padding(top = 8.dp, bottom = 8.dp))
-                Column(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().panel().padding(16.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingLink(stringResource(R.string.theme_title)) { page = "themes" }
-                    SettingLink(stringResource(R.string.recap_title)) { page = "recap" }
-                    SettingLink(
-                        stringResource(R.string.listenbrainz_title),
-                        brainzState.userName ?: stringResource(R.string.listenbrainz_not_connected),
-                    ) { page = "listenbrainz" }
+            item(key = "preview") { AppearancePreview() }
+            item(key = "skins") {
+                ThemeSection(stringResource(R.string.theme_title))
+                SkinPickerGrid(Modifier.padding(horizontal = 16.dp))
+            }
+            item(key = "mine") {
+                CollectionRow(stringResource(R.string.theme_mine), activeThemeName(), { page = "themes" }) {
+                    SymbolArtwork(R.drawable.ic_edit, 52.dp)
+                }
+            }
+            item(key = "auto") { AutoThemeSection() }
+            item(key = "icon") {
+                ThemeSection(stringResource(R.string.theme_icon))
+                AppIconSection()
+            }
+            item(key = "colors") {
+                ThemeSection(stringResource(R.string.theme_section_colors))
+                ThemePanel {
+                    ModeSelector()
+                    Spacer(Modifier.height(6.dp))
+                    AccentPicker()
                 }
             }
             item(key = "playback") {
@@ -241,6 +254,22 @@ fun SettingsPage(library: LibraryViewModel, onBack: () -> Unit, player: PlayerVi
                         }
                     }
                     NoteText(stringResource(R.string.settings_forget_matches_note))
+                }
+            }
+            item(key = "more") {
+                Column(
+                    Modifier.padding(horizontal = 16.dp).padding(top = 20.dp).fillMaxWidth().panel().padding(16.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingLink(stringResource(R.string.recap_title)) { page = "recap" }
+                    SettingLink(
+                        stringResource(R.string.listenbrainz_title),
+                        brainzState.userName ?: stringResource(R.string.listenbrainz_not_connected),
+                    ) { page = "listenbrainz" }
+                    SettingLink(
+                        stringResource(R.string.settings_advanced),
+                        stringResource(R.string.settings_advanced_detail),
+                    ) { page = "advanced" }
                     SettingLink(stringResource(R.string.theme_about)) { page = "about" }
                 }
             }

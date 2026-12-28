@@ -277,10 +277,69 @@ def write_preview(name, image):
 
 
 write_preview("Melon", img)
+icons = {"Melon": img}
 for name, draw_icon in (("Vinyl", vinyl), ("Poster", poster), ("Arcade", arcade), ("Aurora", aurora),
    ("Hardtekk", hardtekk), ("Whitegirl", whitegirl), ("Disco", disco), ("Lofi", lofi)):
     icon = draw_icon().resize((SIZE, SIZE), Image.LANCZOS)
+    icons[name] = icon
     write_set(ASSETS / f"AppIcon{name}.appiconset", f"AppIcon{name}.png", icon,
        {"platform": "ios", "size": "1024x1024"})
     write_preview(name, icon)
     print(f"AppIcon{name} written")
+
+
+# ---------------------------------------------------------------------------
+# Android launcher icons: the same drawings as adaptive icons. The layer is
+# 108 dp, the drawing fills the central 72 dp, and behind it a solid colour
+# taken from the drawing's edges fills the little space the launcher may show.
+# The settings previews are also written, so both apps show the same icons.
+# ---------------------------------------------------------------------------
+ANDROID_RES = ROOT / "android/app/src/main/res"
+DENSITIES = {"mdpi": 1.0, "hdpi": 1.5, "xhdpi": 2.0, "xxhdpi": 3.0, "xxxhdpi": 4.0}
+ADAPTIVE_ICON = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/{res}_bg" />
+    <foreground android:drawable="@mipmap/{res}_fg" />
+</adaptive-icon>
+"""
+
+
+def android_name(name):
+    return "ic_launcher" if name == "Melon" else f"theme_ic_{name.lower()}"
+
+
+def border_color(image):
+    """Average colour of the icon's edges, to fill behind the drawing."""
+    small = image.convert("RGB").resize((64, 64), Image.LANCZOS)
+    pixels = [small.getpixel((x, y)) for x in range(64) for y in range(64)
+              if x < 2 or y < 2 or x >= 62 or y >= 62]
+    return tuple(round(sum(p[i] for p in pixels) / len(pixels)) for i in range(3))
+
+
+previews = ANDROID_RES / "drawable-nodpi"
+previews.mkdir(parents=True, exist_ok=True)
+colors = []
+for name, icon in icons.items():
+    res = android_name(name)
+    for bucket, scale in DENSITIES.items():
+        folder = ANDROID_RES / f"mipmap-{bucket}"
+        folder.mkdir(parents=True, exist_ok=True)
+        canvas, art = round(108 * scale), round(72 * scale)
+        layer = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+        layer.paste(icon.resize((art, art), Image.LANCZOS), ((canvas - art) // 2, (canvas - art) // 2))
+        layer.save(folder / f"{res}_fg.png")
+        if name == "Melon":
+            # Legacy icon for launchers that ignore adaptive icons.
+            size = round(48 * scale)
+            icon.resize((size, size), Image.LANCZOS).save(folder / "ic_launcher.png")
+    xml = ANDROID_RES / "mipmap-anydpi-v26"
+    xml.mkdir(parents=True, exist_ok=True)
+    (xml / f"{res}.xml").write_text(ADAPTIVE_ICON.format(res=res))
+    icon.resize((180, 180), Image.LANCZOS).save(previews / f"icon_preview_{name.lower()}.png")
+    red, green, blue = border_color(icon)
+    colors.append(f'    <color name="{res}_bg">#{red:02X}{green:02X}{blue:02X}</color>')
+    print(f"Android {res} written")
+
+(ANDROID_RES / "values/theme_colors.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n' + "\n".join(colors) + "\n</resources>\n"
+)

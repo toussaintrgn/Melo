@@ -432,8 +432,9 @@ object Appearance {
         val packageName = context.packageName
         val target = ComponentName(packageName, "$packageName.${choice.alias}")
         // The aliases are declared in the manifest; without them the change is refused.
+        // Disabled aliases are only visible with MATCH_DISABLED_COMPONENTS, so keep that flag.
         try {
-            manager.getActivityInfo(target, 0)
+            manager.getActivityInfo(target, PackageManager.MATCH_DISABLED_COMPONENTS)
         } catch (_: PackageManager.NameNotFoundException) {
             return false
         } catch (_: RuntimeException) {
@@ -445,7 +446,7 @@ object Appearance {
                 if (other == choice) continue
                 val component = ComponentName(packageName, "$packageName.${other.alias}")
                 try {
-                    manager.getActivityInfo(component, 0)
+                    manager.getActivityInfo(component, PackageManager.MATCH_DISABLED_COMPONENTS)
                     manager.setComponentEnabledSetting(
                         component,
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,

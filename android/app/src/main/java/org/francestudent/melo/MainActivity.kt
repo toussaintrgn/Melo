@@ -61,6 +61,7 @@ import org.francestudent.melo.playback.PlayerViewModel
 import org.francestudent.melo.playback.ShortcutRequest
 import org.francestudent.melo.ui.CatalogScreen
 import org.francestudent.melo.ui.CustomTheme
+import org.francestudent.melo.ui.SettingsPage
 import org.francestudent.melo.ui.FullPlayer
 import org.francestudent.melo.ui.HomeScreen
 import org.francestudent.melo.ui.LibraryScreen
@@ -135,6 +136,7 @@ enum class Tab(@DrawableRes val icon: Int, @StringRes val label: Int) {
     Home(R.drawable.ic_home, R.string.home),
     Live(R.drawable.ic_radio, R.string.live),
     Library(R.drawable.ic_library, R.string.library),
+    Settings(R.drawable.ic_settings, R.string.settings),
     Search(R.drawable.ic_search, R.string.search),
 }
 
@@ -231,7 +233,7 @@ private fun MeloApp(
     BackHandler(enabled = showsPlayer) { isPlayerOpen = false }
 }
 
-/** The three tabs, with the mini player and the tab bar floating above them. */
+/** The tabs, with the mini player and the tab bar floating above them. */
 @Composable
 fun MainScreen(
     state: PlayerState,
@@ -272,6 +274,7 @@ fun MainScreen(
                         )
                         Tab.Live -> RadioScreen(player)
                         Tab.Library -> LibraryScreen(library, player, state)
+                        Tab.Settings -> SettingsPage(library, player)
                         Tab.Search -> SearchScreen(search, player, library, state)
                     }
                 }
@@ -290,23 +293,25 @@ fun MainScreen(
 /** Floating bar, with the search apart like on iOS 26. */
 @Composable
 private fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Row(Modifier.glass().padding(4.dp)) {
-            for (tab in listOf(Tab.Home, Tab.Live, Tab.Library)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).glass().padding(4.dp)) {
+            for (tab in listOf(Tab.Home, Tab.Live, Tab.Library, Tab.Settings)) {
                 val isSelected = tab == selected
                 val color = if (isSelected) Palette.accent else Palette.text
+                // Equal width, so every point of the bar belongs to one tab: no dead gap between buttons.
                 Column(
                     Modifier
+                        .weight(1f)
                         .clip(CircleShape)
                         .selectable(isSelected, role = Role.Tab) { onSelect(tab) }
                         .background(if (isSelected) Palette.elevated else androidx.compose.ui.graphics.Color.Transparent)
                         .height(54.dp)
-                        .padding(horizontal = 13.dp),
+                        .padding(horizontal = 2.dp),
                     Arrangement.Center,
                     Alignment.CenterHorizontally,
                 ) {
                     Icon(painterResource(tab.icon), null, Modifier.size(26.dp), color)
-                    Text(stringResource(tab.label), color = color, style = Type.body(10.sp, FontWeight.SemiBold))
+                    Text(stringResource(tab.label), color = color, style = Type.body(10.sp, FontWeight.SemiBold), maxLines = 1)
                 }
             }
         }
