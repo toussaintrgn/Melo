@@ -198,9 +198,9 @@ You can also download `Melo.ipa` from the [latest release](https://github.com/to
 
 ### Android
 
-Melo is also available on Android 8.0 or later, as a test version.
+Melo is also available on Android 8.0 or later.
 
-1. Open the [releases](https://github.com/toussaintrgn/Melo/releases) and pick the newest **Melo Android** one (they are marked as pre-releases).
+1. Open the [releases](https://github.com/toussaintrgn/Melo/releases) and open the [latest one](https://github.com/toussaintrgn/Melo/releases/latest).
 2. Download `Melo.apk` and open it on your phone.
 3. If Android asks, allow your browser to install apps.
 

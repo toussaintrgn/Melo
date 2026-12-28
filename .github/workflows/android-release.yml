@@ -57,12 +57,12 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/Melo.apk" | tee "$RUNNER_TEMP/certs.txt"
           grep -q f7bac4f26bba72a4d0d409d1a40a9b2ae28687592cd88837be4a8f301f4fdde5 "$RUNNER_TEMP/certs.txt"
 
-      # Préversion : la release iPhone doit rester « latest », scripts/release.sh s'appuie dessus.
+      # Pas « latest » : la release iPhone doit le rester, scripts/release.sh s'appuie dessus.
       - name: Publier
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Melo.apk" \
-            --verify-tag --prerelease \
+            --verify-tag --latest=false \
             --title "Melo Android ${GITHUB_REF_NAME#android-v}" \
-            --notes "APK pour Android 8.0 ou plus récent : télécharge \`Melo.apk\` et ouvre-le sur le téléphone. Android demandera d'autoriser l'installation depuis le navigateur. Version de test."
+            --notes "APK pour Android 8.0 ou plus récent : télécharge \`Melo.apk\` et ouvre-le sur le téléphone. Android demandera d'autoriser l'installation depuis le navigateur."

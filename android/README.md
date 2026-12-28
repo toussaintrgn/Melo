@@ -158,7 +158,7 @@ Les tests du parseur utilisent les réponses de `MeloTests/Fixtures`, partagées
 1. Changer `appVersion` dans `app/build.gradle.kts` et pousser le commit.
 2. Pousser le tag du même numéro : `git tag android-v0.2.0 && git push origin android-v0.2.0`.
 
-`.github/workflows/android-release.yml` lance les tests, signe l'APK et le publie dans les releases GitHub. La release est une préversion, pour que celle de l'iPhone reste la dernière version du dépôt.
+`.github/workflows/android-release.yml` lance les tests, signe l'APK et le publie dans les releases GitHub. La release n'est pas marquée « latest », pour que celle de l'iPhone le reste. `scripts/release.sh` joint aussi cet APK à la release iPhone : publier Android en premier.
 
 L'app cherche les nouvelles versions sur GitHub à son ouverture, deux fois par jour au plus, et depuis la bibliothèque. Elle ne regarde que les tags `android-v*`, vérifie l'empreinte et la signature de `Melo.apk`, puis demande à Android de l'installer. Les versions de développement ne cherchent pas toutes seules : leur signature est différente, une version publiée ne peut pas les remplacer.
 

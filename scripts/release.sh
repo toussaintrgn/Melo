@@ -107,7 +107,11 @@ fi
 
 bash scripts/build-ipa.sh
 
-gh release create "$tag" dist/Melo.ipa \
+# The APK already signed by the Android release of the current version goes in the same release.
+android=$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' android/app/build.gradle.kts)
+gh release download "android-v$android" --pattern Melo.apk --dir dist --clobber
+
+gh release create "$tag" dist/Melo.ipa dist/Melo.apk --latest \
   --target "$(git rev-parse HEAD)" --title "Melo $version" --notes-file "$work/notes.md"
 
 # SideStore caches images by address: the address changes whenever icon.png does.
