@@ -21,7 +21,8 @@ else
   git fetch --quiet --tags origin
 fi
 
-last=$(gh release view --json tagName --jq .tagName)
+# Highest iPhone tag: GitHub's "latest" release can be an Android one (android-v*).
+last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
