@@ -23,9 +23,23 @@ Search and play straight from YouTube and YouTube Music, with 18 full themes, li
 > [!IMPORTANT]
 > Personal project, not affiliated with YouTube, YouTube Music or Google. All content belongs to its respective owners. Melo does not use an official API and is not distributed on the App Store.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/lecteur-aurore.jpg" width="300" alt="Full player on iPhone with the Aurora theme">
+  &nbsp;&nbsp;
+  <img src="docs/images/lecteur-hardtekk.jpg" width="300" alt="Full player on iPhone with the Hardtekk theme">
+</p>
+
+<p align="center"><em>The same song on iPhone, with the Aurora and Hardtekk themes.</em></p>
+
 ## Themes
 
 Each theme changes the colors, shapes, typeface, background, full player, seek bar and widget colors. The 8 original themes also have their own app icon.
+
+![The player in each of the 18 themes, as recreated on the website](docs/images/themes.jpg)
+
+*The 18 players as recreated on the [website](https://toussaintrgn.github.io/Melo-website/), with a made-up song. These are illustrations, not app screenshots.*
 
 ### Original themes
 
