@@ -8,6 +8,8 @@
 
 Search and play straight from YouTube and YouTube Music, with 18 full themes, live radio, offline mode, widgets and playlist import.
 
+**Website (French): [toussaintrgn.github.io/Melo-website](https://toussaintrgn.github.io/Melo-website/)**
+
 [![Version](https://img.shields.io/github/v/release/toussaintrgn/Melo?label=version&color=3E8F63)](https://github.com/toussaintrgn/Melo/releases/latest)
 ![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple)
 ![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
